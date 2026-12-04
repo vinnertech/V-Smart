@@ -721,6 +721,67 @@ body.is-offline .spt-offline-bar {
   background: linear-gradient(135deg, #881337 0%, #e11d48 55%, #f59e0b 100%);
 }
 
+/* Business Category Geometric Themes (Reference-inspired) */
+.spt-vc-theme-navy-yellow {
+  background: linear-gradient(112deg, #25233a 0%, #25233a 64%, #facc15 64.3%, #eab308 100%);
+}
+
+.spt-vc-theme-dark-cyan {
+  background: linear-gradient(125deg, #111827 0%, #111827 58%, #0284c7 58.3%, #0ea5e9 72%, #1e293b 72.3%, #0f172a 100%);
+}
+
+.spt-vc-theme-crimson-dark {
+  background: linear-gradient(155deg, #991b1b 0%, #dc2626 38%, #18181b 38.4%, #0f172a 100%);
+}
+
+.spt-vc-theme-carbon-gold {
+  background: linear-gradient(118deg, #111111 0%, #1c1917 70%, #ca8a04 70.3%, #facc15 80%, #171717 80.3%, #0a0a0a 100%);
+}
+
+.spt-vc-theme-teal-slate {
+  background: linear-gradient(130deg, #0f172a 0%, #134e4a 60%, #14b8a6 60.3%, #0d9488 100%);
+}
+
+.spt-vc-theme-steel-orange {
+  background: linear-gradient(120deg, #1e293b 0%, #334155 66%, #ea580c 66.3%, #f97316 100%);
+}
+
+.spt-vc-theme-violet-magenta {
+  background: linear-gradient(135deg, #2e1065 0%, #6d28d9 55%, #db2777 100%);
+}
+
+.spt-vc-icon-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.spt-vc-social-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.95rem;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.spt-vc-social-dot:hover {
+  transform: translateY(-2px);
+  color: #ffffff;
+}
+
 .spt-vc-avatar {
   width: 76px;
   height: 76px;
