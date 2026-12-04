@@ -140,9 +140,9 @@ window.SPT.VisitingCard = (() => {
               </div>
               <div class="min-w-0">
                 <span class="badge bg-white bg-opacity-25 text-white mb-1" style="font-size:0.68rem;">${Utils.escapeHtml(cat.name)}</span>
-                <h5 class="fw-bold mb-0 text-uppercase text-truncate">${Utils.escapeHtml(company)}</h5>
-                <div class="fw-semibold small text-truncate">${Utils.escapeHtml(name)}</div>
-                <div class="small opacity-75 text-truncate">${Utils.escapeHtml(role)}</div>
+                <h5 class="fw-bold mb-0 text-uppercase text-break">${Utils.escapeHtml(company)}</h5>
+                <div class="fw-semibold small text-break">${Utils.escapeHtml(name)}</div>
+                <div class="small opacity-75 text-break">${Utils.escapeHtml(role)}</div>
               </div>
             </div>
             <div class="dvc-qr-box flex-shrink-0" id="${qrId}" title="Scan to save vCard"></div>
@@ -159,9 +159,10 @@ window.SPT.VisitingCard = (() => {
           </div>
 
           <div class="d-flex flex-column gap-2 small mb-3">
-            ${card.mobile ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-telephone-fill"></i></span><span>${Utils.escapeHtml(card.mobile)}${card.altPhone ? ' / ' + Utils.escapeHtml(card.altPhone) : ''}</span></div>` : ''}
-            ${card.email ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-envelope-fill"></i></span><span class="text-truncate">${Utils.escapeHtml(card.email)}</span></div>` : ''}
-            ${addr ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-geo-alt-fill"></i></span><span>${Utils.escapeHtml(addr)}</span></div>` : ''}
+            ${card.mobile ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-telephone-fill"></i></span><span class="text-break">${Utils.escapeHtml(card.mobile)}${card.altPhone ? ' / ' + Utils.escapeHtml(card.altPhone) : ''}</span></div>` : ''}
+            ${card.email ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-envelope-fill"></i></span><span class="text-break">${Utils.escapeHtml(card.email)}</span></div>` : ''}
+            ${addr ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-geo-alt-fill"></i></span><span class="text-break">${Utils.escapeHtml(addr)}</span></div>` : ''}
+            ${webUrl ? `<div class="d-flex align-items-center gap-2"><span class="dvc-contact-icon"><i class="bi bi-globe"></i></span><span class="text-break">${Utils.escapeHtml(webUrl)}</span></div>` : ''}
           </div>
 
           ${socials.length ? `
