@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v2.1.1';
+const CACHE_VERSION = 'spt-v2.2.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 

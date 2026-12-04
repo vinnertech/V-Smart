@@ -38,14 +38,31 @@ window.SPT.DigitalCardQR = (() => {
     containerEl.innerHTML = `<div class="small text-muted text-center p-2" style="width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;font-size:0.65rem;">QR Offline</div>`;
   }
 
-  function getDataUrl(containerEl) {
-    if (!containerEl) return '';
-    const canvas = containerEl.querySelector('canvas');
-    if (canvas) {
-      try { return canvas.toDataURL('image/png'); } catch (_) {}
+  function getDataUrl(containerEl, cardFallback = null, size = 88) {
+    if (containerEl) {
+      const canvas = containerEl.querySelector('canvas');
+      if (canvas) {
+        try { return canvas.toDataURL('image/png'); } catch (_) {}
+      }
+      const img = containerEl.querySelector('img');
+      if (img && img.src) return img.src;
     }
-    const img = containerEl.querySelector('img');
-    return (img && img.src) ? img.src : '';
+    if (cardFallback && typeof window.QRCode === 'function') {
+      const tmp = document.createElement('div');
+      tmp.style.position = 'absolute';
+      tmp.style.left = '-9999px';
+      document.body.appendChild(tmp);
+      try {
+        renderInto(tmp, cardFallback, size);
+        const c = tmp.querySelector('canvas');
+        if (c) return c.toDataURL('image/png');
+        const i = tmp.querySelector('img');
+        if (i && i.src) return i.src;
+      } catch (_) {} finally {
+        tmp.remove();
+      }
+    }
+    return '';
   }
 
   function downloadQrPng(containerEl) {

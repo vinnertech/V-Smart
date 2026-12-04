@@ -18,22 +18,33 @@ window.SPT.DigitalCardExport = (() => {
       throw new Error('html2canvas library is unavailable offline');
     }
 
-    // Create an off-screen fixed-width clone so responsive truncation/scroll never clips the PNG
     const wrapper = document.createElement('div');
-    wrapper.style.position = 'fixed';
+    wrapper.style.position = 'absolute';
     wrapper.style.left = '-9999px';
     wrapper.style.top = '0';
-    wrapper.style.width = '460px';
-    wrapper.style.padding = '12px';
+    wrapper.style.width = '480px';
+    wrapper.style.padding = '16px';
     wrapper.style.background = 'transparent';
     wrapper.style.zIndex = '-1';
 
     const clone = cardEl.cloneNode(true);
     clone.style.width = '100%';
     clone.style.maxWidth = 'none';
-    clone.style.overflow = 'visible';
 
-    // Convert any QR <canvas> in original into an <img> inside the clone so html2canvas renders it crisply
+    const canvasBox = clone.querySelector('.dvc-card-canvas');
+    if (canvasBox) {
+      canvasBox.style.height = 'auto';
+      canvasBox.style.minHeight = '0';
+      canvasBox.style.overflow = 'visible';
+    }
+
+    // Remove backdrop-filter which html2canvas does not render cleanly
+    clone.querySelectorAll('.dvc-action-pill').forEach((p) => {
+      p.style.backdropFilter = 'none';
+      p.style.webkitBackdropFilter = 'none';
+    });
+
+    // Convert QR <canvas> in original into an <img> inside clone
     const origCanvas = cardEl.querySelector('canvas');
     const cloneQrBox = clone.querySelector('.dvc-qr-box');
     if (origCanvas && cloneQrBox) {
@@ -48,7 +59,7 @@ window.SPT.DigitalCardExport = (() => {
       } catch (_) {}
     }
 
-    // Ensure no text-truncate classes clip text in exported image
+    // Ensure no text-truncate classes clip text
     clone.querySelectorAll('.text-truncate').forEach((el) => {
       el.classList.remove('text-truncate');
       el.style.whiteSpace = 'normal';
@@ -59,16 +70,19 @@ window.SPT.DigitalCardExport = (() => {
     wrapper.appendChild(clone);
     document.body.appendChild(wrapper);
 
+    // Wait for layout & images to settle
+    await new Promise((r) => setTimeout(r, 80));
+
     try {
-      const target = clone.querySelector('.dvc-card-canvas') || clone;
-      const fullH = Math.ceil(target.scrollHeight) + 24;
+      const rect = wrapper.getBoundingClientRect();
+      const fullH = Math.ceil(Math.max(rect.height, wrapper.scrollHeight));
       const canvas = await window.html2canvas(wrapper, {
         scale: 2,
         useCORS: true,
         backgroundColor: null,
-        width: 484,
+        width: 480,
         height: fullH,
-        windowWidth: 484,
+        windowWidth: 480,
         windowHeight: fullH,
         scrollX: 0,
         scrollY: 0
@@ -110,6 +124,8 @@ window.SPT.DigitalCardExport = (() => {
     const mapsUrl = Utils.normalizeUrl(card.mapsUrl) || (
       addr.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr.trim())}` : ''
     );
+    const logoStyle = card.logoStyle || 'square';
+    const logoCls = logoStyle === 'circle' ? 'logo logo-circle' : (logoStyle === 'rectangle' ? 'logo logo-rect' : 'logo');
 
     const socials = [
       { label: 'LinkedIn', url: Utils.normalizeUrl(card.linkedinUrl), bg: '#0a66c2', txt: 'in' },
@@ -134,6 +150,16 @@ window.SPT.DigitalCardExport = (() => {
       'END:VCARD'
     ].filter(Boolean).join('\\r\\n');
 
+    const logoHtml = logoStyle === 'none'
+      ? ''
+      : (card.companyLogoBase64
+        ? `<img class="${logoCls}" src="${Utils.escapeHtml(card.companyLogoBase64)}" alt="Logo">`
+        : `<div class="${logoCls}">${Utils.escapeHtml(company.charAt(0).toUpperCase())}</div>`);
+
+    const avatarHtml = card.profilePhotoBase64
+      ? `<img class="avatar" src="${Utils.escapeHtml(card.profilePhotoBase64)}" alt="Photo">`
+      : '';
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -142,24 +168,26 @@ window.SPT.DigitalCardExport = (() => {
   <title>${Utils.escapeHtml(company)} — ${Utils.escapeHtml(name)}</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 16px 16px 84px; min-height: 100vh; display: flex; flex-direction: column; align-items: center; font-family: ${card.fontFamily || 'system-ui, -apple-system, sans-serif'}; background: #0b1120; color: #f8fafc; }
+    body { margin: 0; padding: 16px 16px 86px; min-height: 100vh; display: flex; flex-direction: column; align-items: center; font-family: ${card.fontFamily || 'system-ui, -apple-system, sans-serif'}; background: #0b1120; color: #f8fafc; }
     .wrap { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 14px; }
-    .card { border-radius: 22px; padding: 24px; color: #fff; background: ${gradientCss}; box-shadow: 0 20px 50px rgba(0,0,0,0.45); position: relative; overflow: hidden; word-wrap: break-word; }
-    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .logo { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: rgba(255,255,255,0.92); padding: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 22px; color: #0f172a; }
-    .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,0.55); flex-shrink: 0; }
-    .cat { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,0.22); margin-bottom: 4px; }
-    h1 { margin: 0 0 2px; font-size: 19px; text-transform: uppercase; }
-    .name { font-size: 15px; font-weight: 700; }
-    .role { font-size: 13px; opacity: 0.85; }
+    .card { border-radius: 22px; padding: 24px; color: #fff; background: ${gradientCss}; box-shadow: 0 20px 50px rgba(0,0,0,0.45); position: relative; word-wrap: break-word; overflow-wrap: anywhere; }
+    .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .media { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .logo { width: 64px; height: 64px; border-radius: 14px; object-fit: contain; background: rgba(255,255,255,0.95); padding: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 22px; color: #0f172a; }
+    .logo-circle { border-radius: 50%; }
+    .logo-rect { width: 124px; height: 54px; border-radius: 10px; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,0.65); flex-shrink: 0; }
     .qr { background: #fff; padding: 6px; border-radius: 10px; flex-shrink: 0; }
     .qr img { display: block; width: 82px; height: 82px; }
+    .cat { display: inline-block; font-size: 11px; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.22); margin-bottom: 6px; }
+    h1 { margin: 0 0 3px; font-size: 20px; text-transform: uppercase; line-height: 1.25; }
+    .name { font-size: 15px; font-weight: 700; }
+    .role { font-size: 13px; opacity: 0.88; margin-bottom: 14px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
     .btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border-radius: 999px; background: rgba(255,255,255,0.18); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; border: 1px solid rgba(255,255,255,0.28); cursor: pointer; }
     .info { font-size: 14px; line-height: 1.7; margin-bottom: 14px; }
     .wa-box { display: flex; gap: 6px; margin-bottom: 14px; }
-    .wa-box input { flex: 1; padding: 8px 10px; border-radius: 8px; border: none; font-size: 13px; }
+    .wa-box input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: none; font-size: 13px; }
     .wa-box button { padding: 8px 14px; border-radius: 8px; border: none; background: #16a34a; color: #fff; font-weight: 700; cursor: pointer; }
     .socials { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.25); }
     .sdot { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; font-size: 12px; font-weight: 700; }
@@ -174,19 +202,17 @@ window.SPT.DigitalCardExport = (() => {
 <body>
   <div class="wrap">
     <section id="sec-home" class="card">
-      <div class="top">
-        <div class="brand">
-          ${card.companyLogoBase64 ? `<img class="logo" src="${Utils.escapeHtml(card.companyLogoBase64)}" alt="Logo">` : `<div class="logo">${Utils.escapeHtml(company.charAt(0).toUpperCase())}</div>`}
-          ${card.profilePhotoBase64 ? `<img class="avatar" src="${Utils.escapeHtml(card.profilePhotoBase64)}" alt="Photo">` : ''}
-          <div>
-            <span class="cat">${Utils.escapeHtml(categoryLabel)}</span>
-            <h1>${Utils.escapeHtml(company)}</h1>
-            <div class="name">${Utils.escapeHtml(name)}</div>
-            ${role ? `<div class="role">${Utils.escapeHtml(role)}</div>` : ''}
-          </div>
+      <div class="top-row">
+        <div class="media">
+          ${logoHtml}
+          ${avatarHtml}
         </div>
         ${qrDataUrl ? `<div class="qr"><img src="${qrDataUrl}" alt="vCard QR"></div>` : ''}
       </div>
+      <span class="cat">${Utils.escapeHtml(categoryLabel)}</span>
+      <h1>${Utils.escapeHtml(company)}</h1>
+      <div class="name">${Utils.escapeHtml(name)}</div>
+      ${role ? `<div class="role">${Utils.escapeHtml(role)}</div>` : '<div style="margin-bottom:12px;"></div>'}
       <div class="actions">
         ${telHref ? `<a class="btn" href="${Utils.escapeHtml(telHref)}">📞 Call</a>` : ''}
         ${waDigits.length >= 7 ? `<a class="btn" href="https://wa.me/${waDigits}" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>` : ''}

@@ -39,6 +39,7 @@ window.SPT.VisitingCard = (() => {
       gradient: tpl ? tpl.defaultGradient : DigitalCardTemplates.PALETTE_GROUPS.tech[0],
       buttonStyle: tpl ? tpl.buttonStyle : 'pill',
       iconStyle: tpl ? tpl.iconStyle : 'circle',
+      logoStyle: 'square',
       fontFamily: tpl ? tpl.fontFamily : 'system-ui, -apple-system, sans-serif',
       profilePhotoBase64: '',
       companyLogoBase64: '',
@@ -72,7 +73,7 @@ window.SPT.VisitingCard = (() => {
     return templatesCache.filter((t) => t.categoryId === catId && t.active !== false);
   }
 
-  function resizeImageToBase64(file, maxSize = 240) {
+  function resizeImageToBase64(file, { maxW = 320, maxH = 180, cropSquare = false } = {}) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Failed to read image'));
@@ -80,14 +81,24 @@ window.SPT.VisitingCard = (() => {
         const img = new Image();
         img.onerror = () => reject(new Error('Invalid image file'));
         img.onload = () => {
-          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
           const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/png', 0.9));
+          const ctx = canvas.getContext('2d');
+          if (cropSquare) {
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) / 2;
+            const sy = (img.height - side) / 2;
+            canvas.width = maxW;
+            canvas.height = maxW;
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, maxW, maxW);
+          } else {
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            canvas.width = w;
+            canvas.height = h;
+            ctx.drawImage(img, 0, 0, w, h);
+          }
+          resolve(canvas.toDataURL('image/png', 0.92));
         };
         img.src = reader.result;
       };
@@ -117,9 +128,13 @@ window.SPT.VisitingCard = (() => {
       { url: Utils.normalizeUrl(card.otherSocialUrl), icon: 'bi-link-45deg', bg: '#0ea5e9', title: 'Link' }
     ].filter((s) => Boolean(s.url));
 
-    const logoHtml = card.companyLogoBase64
-      ? `<img src="${Utils.escapeHtml(card.companyLogoBase64)}" alt="Logo" class="dvc-logo-box">`
-      : `<div class="dvc-logo-box">${Utils.escapeHtml(company.charAt(0).toUpperCase())}</div>`;
+    const logoStyle = card.logoStyle || 'square';
+    const logoCls = logoStyle === 'circle' ? 'dvc-logo-box dvc-logo-circle' : (logoStyle === 'rectangle' ? 'dvc-logo-box dvc-logo-rectangle' : 'dvc-logo-box');
+    const logoHtml = logoStyle === 'none'
+      ? ''
+      : (card.companyLogoBase64
+        ? `<img src="${Utils.escapeHtml(card.companyLogoBase64)}" alt="Logo" class="${logoCls}">`
+        : `<div class="${logoCls}">${Utils.escapeHtml(company.charAt(0).toUpperCase())}</div>`);
     const photoHtml = card.profilePhotoBase64
       ? `<img src="${Utils.escapeHtml(card.profilePhotoBase64)}" alt="Profile" class="dvc-profile-photo">`
       : '';
@@ -132,20 +147,23 @@ window.SPT.VisitingCard = (() => {
       <div class="dvc-card-canvas dvc-light-text ${btnCls} ${iconCls}" style="background: ${card.gradient}; font-family: ${card.fontFamily || 'system-ui, sans-serif'};">
         ${card.layout === 'geometric' ? '<div class="dvc-decor-shape dvc-decor-ribbon"></div><div class="dvc-decor-shape dvc-decor-orb"></div>' : ''}
         <div class="dvc-card-inner">
-          <div class="d-flex ${isCentered ? 'flex-column align-items-center text-center' : 'align-items-start justify-content-between'} gap-3 mb-3">
-            <div class="d-flex ${isCentered ? 'flex-column align-items-center' : 'align-items-center'} gap-2 min-w-0">
-              <div class="d-flex align-items-center gap-2">
+          <!-- Row 1: Logo + Profile Photo (Left) & QR Code (Right) -->
+          <div class="d-flex ${isCentered ? 'flex-column align-items-center' : 'align-items-center justify-content-between'} gap-3 mb-3">
+            ${(logoHtml || photoHtml) ? `
+              <div class="d-flex align-items-center gap-2 flex-wrap">
                 ${logoHtml}
                 ${photoHtml}
               </div>
-              <div class="min-w-0">
-                <span class="badge bg-white bg-opacity-25 text-white mb-1" style="font-size:0.68rem;">${Utils.escapeHtml(cat.name)}</span>
-                <h5 class="fw-bold mb-0 text-uppercase text-break">${Utils.escapeHtml(company)}</h5>
-                <div class="fw-semibold small text-break">${Utils.escapeHtml(name)}</div>
-                <div class="small opacity-75 text-break">${Utils.escapeHtml(role)}</div>
-              </div>
-            </div>
+            ` : '<div></div>'}
             <div class="dvc-qr-box flex-shrink-0" id="${qrId}" title="Scan to save vCard"></div>
+          </div>
+
+          <!-- Row 2: Full-width Company, Name, Designation (never squeezed by Logo/QR) -->
+          <div class="${isCentered ? 'text-center' : ''} mb-3">
+            <span class="badge bg-white bg-opacity-25 text-white mb-1" style="font-size:0.7rem;">${Utils.escapeHtml(cat.name)}</span>
+            <h5 class="fw-bold mb-1 text-uppercase text-break">${Utils.escapeHtml(company)}</h5>
+            <div class="fw-semibold text-break">${Utils.escapeHtml(name)}</div>
+            <div class="small opacity-75 text-break">${Utils.escapeHtml(role)}</div>
           </div>
 
           ${card.shortBio ? `<div class="small p-2 rounded-3 bg-white bg-opacity-10 mb-3">${Utils.escapeHtml(card.shortBio)}</div>` : ''}
@@ -318,23 +336,31 @@ window.SPT.VisitingCard = (() => {
                 ${presets.map((grad) => `<button type="button" class="btn btn-sm p-0 rounded-circle border" style="width:28px;height:28px;background:${grad};" data-dvcgrad="${Utils.escapeHtml(grad)}" title="Apply Color Preset"></button>`).join('')}
               </div>
               <div class="row g-2">
-                <div class="col-4">
-                  <select class="form-select form-select-sm dvc-input" data-field="layout">
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="layout" title="Card Layout">
                     <option value="geometric" ${activeCard.layout === 'geometric' ? 'selected' : ''}>Geometric</option>
                     <option value="left-corporate" ${activeCard.layout === 'left-corporate' ? 'selected' : ''}>Left Corporate</option>
                     <option value="centered" ${activeCard.layout === 'centered' ? 'selected' : ''}>Centered</option>
                     <option value="minimal" ${activeCard.layout === 'minimal' ? 'selected' : ''}>Minimal</option>
                   </select>
                 </div>
-                <div class="col-4">
-                  <select class="form-select form-select-sm dvc-input" data-field="buttonStyle">
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="logoStyle" title="Logo Shape">
+                    <option value="square" ${(activeCard.logoStyle || 'square') === 'square' ? 'selected' : ''}>Square Logo</option>
+                    <option value="circle" ${activeCard.logoStyle === 'circle' ? 'selected' : ''}>Circle Logo</option>
+                    <option value="rectangle" ${activeCard.logoStyle === 'rectangle' ? 'selected' : ''}>Wide Logo</option>
+                    <option value="none" ${activeCard.logoStyle === 'none' ? 'selected' : ''}>No Logo</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="buttonStyle" title="Button Style">
                     <option value="pill" ${activeCard.buttonStyle === 'pill' ? 'selected' : ''}>Pill Buttons</option>
                     <option value="rounded" ${activeCard.buttonStyle === 'rounded' ? 'selected' : ''}>Rounded</option>
                     <option value="square" ${activeCard.buttonStyle === 'square' ? 'selected' : ''}>Square</option>
                   </select>
                 </div>
-                <div class="col-4">
-                  <select class="form-select form-select-sm dvc-input" data-field="iconStyle">
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="iconStyle" title="Icon Style">
                     <option value="circle" ${activeCard.iconStyle === 'circle' ? 'selected' : ''}>Circle Icons</option>
                     <option value="square" ${activeCard.iconStyle === 'square' ? 'selected' : ''}>Square Icons</option>
                     <option value="outline" ${activeCard.iconStyle === 'outline' ? 'selected' : ''}>Outline</option>
@@ -346,8 +372,20 @@ window.SPT.VisitingCard = (() => {
             <!-- Accordion / Grouped Fields -->
             <div class="row g-2">
               <div class="col-12"><small class="fw-bold text-primary text-uppercase">Personal &amp; Business Info</small></div>
-              <div class="col-md-6"><label class="form-label small mb-0">Profile Photo</label><input type="file" class="form-control form-control-sm" id="dvcPhotoUpload" accept="image/*"></div>
-              <div class="col-md-6"><label class="form-label small mb-0">Company Logo</label><input type="file" class="form-control form-control-sm" id="dvcLogoUpload" accept="image/*"></div>
+              <div class="col-md-6">
+                <label class="form-label small mb-0">Profile Photo</label>
+                <div class="d-flex gap-1">
+                  <input type="file" class="form-control form-control-sm" id="dvcPhotoUpload" accept="image/*">
+                  ${activeCard.profilePhotoBase64 ? '<button type="button" class="btn btn-sm btn-outline-danger" id="dvcClearPhotoBtn" title="Remove Photo"><i class="bi bi-x"></i></button>' : ''}
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small mb-0">Company Logo</label>
+                <div class="d-flex gap-1">
+                  <input type="file" class="form-control form-control-sm" id="dvcLogoUpload" accept="image/*">
+                  ${activeCard.companyLogoBase64 ? '<button type="button" class="btn btn-sm btn-outline-danger" id="dvcClearLogoBtn" title="Remove Logo"><i class="bi bi-x"></i></button>' : ''}
+                </div>
+              </div>
               <div class="col-md-6"><input type="text" class="form-control form-control-sm dvc-input" data-field="cardTitle" placeholder="Card Label (e.g. Main Office)" value="${Utils.escapeHtml(activeCard.cardTitle)}"></div>
               <div class="col-md-6"><input type="text" class="form-control form-control-sm dvc-input" data-field="companyName" placeholder="Company / Business Name *" value="${Utils.escapeHtml(activeCard.companyName)}"></div>
               <div class="col-md-6"><input type="text" class="form-control form-control-sm dvc-input" data-field="fullName" placeholder="Full Name *" value="${Utils.escapeHtml(activeCard.fullName)}"></div>
@@ -591,12 +629,17 @@ window.SPT.VisitingCard = (() => {
     const handleImg = async (file, key) => {
       if (!file) return;
       if (file.size > 5 * 1024 * 1024) return Utils.showToast('Image too large (max 5 MB)', 'error');
-      activeCard[key] = await resizeImageToBase64(file, 240);
-      updateLivePreview();
-      Utils.showToast('Image uploaded', 'success');
+      const opts = key === 'profilePhotoBase64'
+        ? { maxW: 220, maxH: 220, cropSquare: true }
+        : { maxW: 320, maxH: 160, cropSquare: false };
+      activeCard[key] = await resizeImageToBase64(file, opts);
+      renderVisitingCardView();
+      Utils.showToast('Image uploaded & resized', 'success');
     };
     container.querySelector('#dvcPhotoUpload')?.addEventListener('change', (e) => handleImg(e.target.files?.[0], 'profilePhotoBase64'));
     container.querySelector('#dvcLogoUpload')?.addEventListener('change', (e) => handleImg(e.target.files?.[0], 'companyLogoBase64'));
+    container.querySelector('#dvcClearPhotoBtn')?.addEventListener('click', () => { activeCard.profilePhotoBase64 = ''; renderVisitingCardView(); });
+    container.querySelector('#dvcClearLogoBtn')?.addEventListener('click', () => { activeCard.companyLogoBase64 = ''; renderVisitingCardView(); });
 
     container.querySelector('#dvcSaveCardBtn')?.addEventListener('click', async () => {
       if (!activeCard.companyName.trim() && !activeCard.fullName.trim()) {
@@ -623,7 +666,12 @@ window.SPT.VisitingCard = (() => {
     container.querySelector('#dvcSharePngBtn')?.addEventListener('click', () => DigitalCardShare.sharePngImage(document.getElementById('dvcLiveCardCapture'), activeCard));
     container.querySelector('#dvcShareHtmlBtn')?.addEventListener('click', () => {
       const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
-      DigitalCardShare.shareOrDownloadHtmlCard(activeCard, cat ? cat.name : 'Business', activeCard.gradient, DigitalCardQR.getDataUrl(document.getElementById('dvcQrMain')));
+      DigitalCardShare.shareOrDownloadHtmlCard(
+        activeCard,
+        cat ? cat.name : 'Business',
+        activeCard.gradient,
+        DigitalCardQR.getDataUrl(document.getElementById('dvcQrMain'), activeCard, 88)
+      );
     });
     container.querySelector('#dvcDownloadVcfBtn')?.addEventListener('click', () => DigitalCardVCard.downloadVCard(activeCard));
     container.querySelector('#dvcShareTextBtn')?.addEventListener('click', () => DigitalCardShare.shareNativeText(activeCard));
