@@ -1,0 +1,77 @@
+{
+  "name": "VinnerTECH",
+  "short_name": "VinnerTECH",
+  "description": "VinnerTECH Smart Productivity Toolkit by Vinnertech Solution — Offline-first Advanced Calculator, Rich Notes, Smart Link Saver, Email & WhatsApp Manager.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0b1120",
+  "background_color": "#0b1120",
+  "categories": ["productivity", "utilities"],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://vinnertech.github.io/V-Smart/manifest.json"
+    }
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Smart Calculator",
+      "short_name": "Calculator",
+      "description": "Open the advanced scientific & utility calculator",
+      "url": "./index.html?view=calculator",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "New Note",
+      "short_name": "New Note",
+      "description": "Create a new rich text note",
+      "url": "./index.html?view=notes&action=new",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Save Link",
+      "short_name": "Save Link",
+      "description": "Save a new bookmark or link",
+      "url": "./index.html?view=links&action=new",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Email Templates",
+      "short_name": "Email",
+      "description": "Open Email Templates & Recipient Composer",
+      "url": "./index.html?view=email-templates",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  }
+}

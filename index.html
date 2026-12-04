@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="Smart Productivity Toolkit - Offline-first Advanced Calculator, Rich Notes, Smart Link Saver, Email Template & Recipient Manager, and Backup PWA.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VinnerTECH">
+  <title>VinnerTECH — Smart Productivity Toolkit</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <!-- VinnerTECH Splash Screen -->
+  <div class="spt-splash-screen" id="sptSplashScreen" aria-label="Loading VinnerTECH">
+    <div class="spt-splash-card">
+      <img src="./icons/vinnertech-logo.png" alt="VinnerTECH" style="max-width: 240px; height: auto; display: block;">
+    </div>
+    <div class="fw-semibold fs-6 mb-1" style="letter-spacing: 0.02em;">Smart Productivity Toolkit</div>
+    <div class="small" style="color: #94a3b8;">Implemented by Vinnertech Solution</div>
+    <div class="spt-splash-loader"><div class="spt-splash-loader-bar"></div></div>
+  </div>
+
+  <div class="spt-offline-bar" id="offlineBanner">
+    <i class="bi bi-wifi-off me-1"></i> You are currently offline. All local tools and saved data remain available.
+  </div>
+
+  <div class="spt-shell" id="appShell">
+    <!-- Desktop Collapsible Sidebar -->
+    <aside class="spt-sidebar" id="desktopSidebar" aria-label="Primary Navigation">
+      <div class="spt-sidebar-brand">
+        <img src="./icons/icon-192.png" alt="VinnerTECH" class="spt-brand-logo">
+        <div class="spt-brand-text">
+          VinnerTECH
+          <div class="text-muted fw-normal" style="font-size: 0.72rem;">Vinnertech Solution</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-link text-muted ms-auto p-1" id="sidebarCollapseBtn" title="Toggle Sidebar">
+          <i class="bi bi-layout-sidebar-inset"></i>
+        </button>
+      </div>
+
+      <nav class="spt-sidebar-nav" id="sidebarNav">
+        <button class="spt-nav-item active" data-view="dashboard"><i class="bi bi-grid-1x2-fill"></i><span class="spt-nav-label">Dashboard</span></button>
+        <button class="spt-nav-item" data-view="calculator"><i class="bi bi-calculator-fill"></i><span class="spt-nav-label">Calculator</span></button>
+        <button class="spt-nav-item" data-view="calc-history"><i class="bi bi-clock-history"></i><span class="spt-nav-label">Calc History</span></button>
+        <button class="spt-nav-item" data-view="notes"><i class="bi bi-journal-richtext"></i><span class="spt-nav-label">Notes</span></button>
+        <button class="spt-nav-item" data-view="links"><i class="bi bi-bookmark-star-fill"></i><span class="spt-nav-label">Link Saver</span></button>
+        <button class="spt-nav-item" data-view="email-templates"><i class="bi bi-envelope-paper-fill"></i><span class="spt-nav-label">Email Templates</span></button>
+        <button class="spt-nav-item" data-view="email-contacts"><i class="bi bi-person-lines-fill"></i><span class="spt-nav-label">Email Contacts</span></button>
+        <button class="spt-nav-item" data-view="recipient-lists"><i class="bi bi-send-check-fill"></i><span class="spt-nav-label">Recipient Lists</span></button>
+        <button class="spt-nav-item" data-view="whatsapp-templates"><i class="bi bi-whatsapp"></i><span class="spt-nav-label">WhatsApp Templates</span></button>
+        <button class="spt-nav-item" data-view="whatsapp-numbers"><i class="bi bi-chat-dots-fill"></i><span class="spt-nav-label">WhatsApp Numbers</span></button>
+        <button class="spt-nav-item" data-view="vcf-contacts"><i class="bi bi-person-vcard-fill"></i><span class="spt-nav-label">VCF Contacts</span></button>
+        <button class="spt-nav-item" data-view="favorites"><i class="bi bi-star-fill"></i><span class="spt-nav-label">Favorites</span></button>
+        <button class="spt-nav-item" data-view="global-search"><i class="bi bi-search"></i><span class="spt-nav-label">Global Search</span></button>
+        <button class="spt-nav-item" data-view="backup"><i class="bi bi-cloud-arrow-down-fill"></i><span class="spt-nav-label">Backup &amp; Restore</span></button>
+        <button class="spt-nav-item" data-view="settings"><i class="bi bi-gear-fill"></i><span class="spt-nav-label">Settings</span></button>
+        <button class="spt-nav-item" data-view="about"><i class="bi bi-info-circle-fill"></i><span class="spt-nav-label">About App</span></button>
+      </nav>
+
+      <div class="spt-sidebar-footer">
+        <button type="button" class="btn btn-primary btn-sm w-100" id="sidebarInstallBtn">
+          <i class="bi bi-download me-1"></i><span class="spt-sidebar-footer-text">Install VinnerTECH</span>
+        </button>
+        <div class="small text-muted text-center spt-sidebar-footer-text" id="sidebarStorageBadge">
+          Local Device Storage
+        </div>
+        <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="small text-center text-decoration-none spt-sidebar-footer-text" style="font-size: 0.75rem;">
+          vinnertech.github.io
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="spt-main">
+      <!-- Sticky Top Navigation -->
+      <header class="spt-topbar">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <img src="./icons/icon-192.png" alt="Logo" width="30" height="30" class="rounded d-lg-none flex-shrink-0">
+          <h1 class="spt-topbar-title" id="topbarTitle">Dashboard</h1>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="topbarSearchBtn" title="Global Search (Ctrl+K)">
+            <i class="bi bi-search"></i>
+            <span class="d-none d-md-inline ms-1">Search</span>
+          </button>
+
+          <button type="button" class="btn btn-sm btn-primary" id="topbarInstallBtn" title="Install VinnerTECH App">
+            <i class="bi bi-download me-1"></i><span class="d-none d-sm-inline">Install App</span>
+          </button>
+
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="themeToggleBtn" title="Toggle Theme">
+            <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Views Container -->
+      <main class="spt-view-container">
+        <section id="view-dashboard" class="spt-view active" aria-label="Dashboard"></section>
+        <section id="view-calculator" class="spt-view" aria-label="Advanced Calculator"></section>
+        <section id="view-calc-history" class="spt-view" aria-label="Calculation History"></section>
+        <section id="view-notes" class="spt-view" aria-label="Notes Manager"></section>
+        <section id="view-links" class="spt-view" aria-label="Smart Link Saver"></section>
+        <section id="view-email-templates" class="spt-view" aria-label="Email Templates"></section>
+        <section id="view-email-contacts" class="spt-view" aria-label="Email Contacts"></section>
+        <section id="view-recipient-lists" class="spt-view" aria-label="Recipient Lists"></section>
+        <section id="view-whatsapp-templates" class="spt-view" aria-label="WhatsApp Templates"></section>
+        <section id="view-whatsapp-numbers" class="spt-view" aria-label="WhatsApp Numbers"></section>
+        <section id="view-vcf-contacts" class="spt-view" aria-label="VCF Contacts"></section>
+        <section id="view-favorites" class="spt-view" aria-label="Favorites"></section>
+        <section id="view-global-search" class="spt-view" aria-label="Global Search"></section>
+        <section id="view-backup" class="spt-view" aria-label="Backup and Restore"></section>
+        <section id="view-settings" class="spt-view" aria-label="Settings"></section>
+        <section id="view-about" class="spt-view" aria-label="About Application"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="spt-bottom-nav" aria-label="Mobile Navigation">
+    <button class="spt-bottom-nav-btn active" data-view="dashboard">
+      <i class="bi bi-grid-1x2-fill"></i><span>Home</span>
+    </button>
+    <button class="spt-bottom-nav-btn" data-view="calculator">
+      <i class="bi bi-calculator-fill"></i><span>Calc</span>
+    </button>
+    <button class="spt-bottom-nav-btn" data-view="notes">
+      <i class="bi bi-journal-richtext"></i><span>Notes</span>
+    </button>
+    <button class="spt-bottom-nav-btn" data-view="links">
+      <i class="bi bi-bookmark-star-fill"></i><span>Links</span>
+    </button>
+    <button class="spt-bottom-nav-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileMoreSheet" aria-controls="mobileMoreSheet">
+      <i class="bi bi-grid-fill"></i><span>More</span>
+    </button>
+  </nav>
+
+  <!-- Mobile More Bottom Sheet -->
+  <div class="offcanvas offcanvas-bottom rounded-top-4" tabindex="-1" id="mobileMoreSheet" aria-labelledby="mobileMoreSheetLabel" style="height: auto; max-height: 78vh;">
+    <div class="offcanvas-header border-bottom">
+      <h5 class="offcanvas-title fw-bold" id="mobileMoreSheetLabel">All Productivity Tools</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <div class="row g-2" id="mobileMoreGrid">
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="calc-history" data-bs-dismiss="offcanvas"><i class="bi bi-clock-history fs-4"></i><small>History</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="email-templates" data-bs-dismiss="offcanvas"><i class="bi bi-envelope-paper fs-4"></i><small>Templates</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="email-contacts" data-bs-dismiss="offcanvas"><i class="bi bi-person-lines-fill fs-4"></i><small>Contacts</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="recipient-lists" data-bs-dismiss="offcanvas"><i class="bi bi-send-check fs-4"></i><small>Recipients</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="whatsapp-templates" data-bs-dismiss="offcanvas"><i class="bi bi-whatsapp fs-4"></i><small>WA Templates</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="whatsapp-numbers" data-bs-dismiss="offcanvas"><i class="bi bi-chat-dots fs-4"></i><small>WA Numbers</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="vcf-contacts" data-bs-dismiss="offcanvas"><i class="bi bi-person-vcard fs-4"></i><small>VCF Contacts</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="favorites" data-bs-dismiss="offcanvas"><i class="bi bi-star-fill fs-4 text-warning"></i><small>Favorites</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="global-search" data-bs-dismiss="offcanvas"><i class="bi bi-search fs-4"></i><small>Search</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="backup" data-bs-dismiss="offcanvas"><i class="bi bi-cloud-arrow-down fs-4"></i><small>Backup</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="settings" data-bs-dismiss="offcanvas"><i class="bi bi-gear fs-4"></i><small>Settings</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="about" data-bs-dismiss="offcanvas"><i class="bi bi-info-circle fs-4"></i><small>About</small></button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal fade" id="sptConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold" id="sptConfirmTitle">Confirm</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0 text-muted" id="sptConfirmMessage"></p>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" id="sptConfirmCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-danger" id="sptConfirmOkBtn">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA Install Promotion Modal -->
+  <div class="modal fade" id="sptInstallModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow-lg">
+        <div class="modal-body p-4 text-center">
+          <img src="./icons/icon-192.png" alt="VinnerTECH" width="68" height="68" class="rounded-4 mb-3 shadow-sm">
+          <h5 class="fw-bold mb-1">Install VinnerTECH App</h5>
+          <div class="small text-primary fw-semibold mb-2">by Vinnertech Solution</div>
+          <p class="text-muted small mb-4">
+            Add VinnerTECH to your Home Screen for instant offline access, native splash screen, and Android Share Sheet link saving.
+          </p>
+          <div class="d-grid gap-2">
+            <button type="button" class="btn btn-primary btn-lg" id="installPromptNowBtn">
+              <i class="bi bi-download me-2"></i>Install Now
+            </button>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary flex-fill" id="installPromptLaterBtn">Maybe Later</button>
+              <button type="button" class="btn btn-outline-secondary flex-fill" id="installPromptNeverBtn">Don't Show Again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Add to Home Screen Guide Modal -->
+  <div class="modal fade" id="sptIosGuideModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-apple me-2"></i>Install on iPhone / iPad</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">Safari on iOS does not support automatic install prompts. Follow these steps to add the app to your Home Screen:</p>
+          <ol class="small ps-3 mb-0">
+            <li class="mb-2">Tap the <strong>Share</strong> button <i class="bi bi-box-arrow-up"></i> in Safari's toolbar.</li>
+            <li class="mb-2">Scroll down and tap <strong>Add to Home Screen</strong> <i class="bi bi-plus-square"></i>.</li>
+            <li>Tap <strong>Add</strong> in the top-right corner.</li>
+          </ol>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Got it</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="spt-toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+
+  <!-- Optional SheetJS for XLSX import (graceful fallback to CSV/TXT if offline or blocked) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
+
+  <!-- Application Modules -->
+  <script src="./js/utils.js"></script>
+  <script src="./js/db.js"></script>
+  <script src="./js/calc-engine.js"></script>
+  <script src="./js/calculator.js"></script>
+  <script src="./js/notes.js"></script>
+  <script src="./js/links.js"></script>
+  <script src="./js/email.js"></script>
+  <script src="./js/whatsapp.js"></script>
+  <script src="./js/vcf.js"></script>
+  <script src="./js/dashboard.js"></script>
+  <script src="./js/backup.js"></script>
+  <script src="./js/pwa.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

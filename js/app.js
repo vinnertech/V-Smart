@@ -1,0 +1,274 @@
+/**
+ * Smart Productivity Toolkit - Application Bootstrap, Router & Theme Controller
+ */
+window.SPT = window.SPT || {};
+
+window.SPT.State = {
+  currentView: 'dashboard',
+  settings: {
+    theme: 'system',
+    calcPrecision: 10,
+    dateFormat: 'YYYY-MM-DD',
+    timeFormat: '12h',
+    defaultEmailClient: 'gmail',
+    backupReminderDays: 14,
+    lastBackupAt: null,
+    lastBackupSize: 0,
+    dashboardWidgets: null
+  },
+  recentItems: []
+};
+
+window.SPT.App = (() => {
+  'use strict';
+
+  const { DB, Utils } = window.SPT;
+
+  const VIEW_TITLES = {
+    'dashboard': 'Dashboard',
+    'calculator': 'Smart Calculator',
+    'calc-history': 'Calculation History',
+    'notes': 'Notes Manager',
+    'links': 'Smart Link Saver',
+    'email-templates': 'Email Templates',
+    'email-contacts': 'Email Contacts',
+    'recipient-lists': 'Recipient Lists & Composer',
+    'whatsapp-templates': 'WhatsApp Templates',
+    'whatsapp-numbers': 'WhatsApp Numbers & Composer',
+    'vcf-contacts': 'VCF Contact Editor & Share',
+    'favorites': 'Favorites',
+    'global-search': 'Global Search',
+    'backup': 'Backup & Restore',
+    'settings': 'Settings',
+    'about': 'About Application'
+  };
+
+  async function loadSettings() {
+    const saved = await DB.get(DB.STORES.APP_SETTINGS, 'userSettings');
+    if (saved && saved.value) {
+      window.SPT.State.settings = { ...window.SPT.State.settings, ...saved.value };
+    }
+    const recent = await DB.get(DB.STORES.APP_SETTINGS, 'recentItems');
+    if (recent && Array.isArray(recent.value)) {
+      window.SPT.State.recentItems = recent.value;
+    }
+  }
+
+  async function saveSettings() {
+    await DB.put(DB.STORES.APP_SETTINGS, {
+      key: 'userSettings',
+      value: window.SPT.State.settings
+    });
+  }
+
+  async function recordRecent(type, id, label) {
+    const list = window.SPT.State.recentItems.filter((r) => !(r.type === type && r.id === id));
+    list.unshift({ type, id, label: String(label || id), at: Date.now() });
+    window.SPT.State.recentItems = list.slice(0, 15);
+    await DB.put(DB.STORES.APP_SETTINGS, {
+      key: 'recentItems',
+      value: window.SPT.State.recentItems
+    });
+  }
+
+  function applyTheme(themePref) {
+    const pref = themePref || window.SPT.State.settings.theme || 'system';
+    let resolved = pref;
+    if (pref === 'system') {
+      resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-bs-theme', resolved);
+    const icon = document.getElementById('themeToggleIcon');
+    if (icon) {
+      icon.className = resolved === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolved === 'dark' ? '#131c31' : '#4f46e5');
+    }
+  }
+
+  async function navigate(viewId) {
+    if (!VIEW_TITLES[viewId]) viewId = 'dashboard';
+
+    // Never lose unsaved note content when switching views
+    if (window.SPT.State.currentView === 'notes' && viewId !== 'notes' && window.SPT.Notes) {
+      await window.SPT.Notes.flushPendingSave();
+    }
+
+    window.SPT.State.currentView = viewId;
+
+    document.querySelectorAll('.spt-view').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewId}`);
+    });
+
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
+    });
+
+    const titleEl = document.getElementById('topbarTitle');
+    if (titleEl) titleEl.textContent = VIEW_TITLES[viewId];
+
+    renderView(viewId);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function renderView(viewId) {
+    switch (viewId) {
+      case 'dashboard': window.SPT.Dashboard.renderDashboardView(); break;
+      case 'calculator': window.SPT.Calculator.renderCalculatorView(); break;
+      case 'calc-history': window.SPT.Calculator.renderHistoryView(); break;
+      case 'notes': window.SPT.Notes.renderNotesView(); break;
+      case 'links': window.SPT.Links.renderLinksView(); break;
+      case 'email-templates': window.SPT.Email.renderTemplatesView(); break;
+      case 'email-contacts': window.SPT.Email.renderContactsView(); break;
+      case 'recipient-lists': window.SPT.Email.renderRecipientListsView(); break;
+      case 'whatsapp-templates': window.SPT.WhatsApp.renderTemplatesView(); break;
+      case 'whatsapp-numbers': window.SPT.WhatsApp.renderNumbersView(); break;
+      case 'vcf-contacts': window.SPT.VcfContacts.renderVcfView(); break;
+      case 'favorites': window.SPT.Dashboard.renderFavoritesView(); break;
+      case 'global-search': window.SPT.Dashboard.renderGlobalSearchView(); break;
+      case 'backup': window.SPT.Backup.renderBackupView(); break;
+      case 'settings': window.SPT.Dashboard.renderSettingsView(); break;
+      case 'about': window.SPT.Dashboard.renderAboutView(); break;
+    }
+  }
+
+  async function reloadAllModules() {
+    await loadSettings();
+    applyTheme(window.SPT.State.settings.theme);
+    await Promise.all([
+      window.SPT.Calculator.reload(),
+      window.SPT.Notes.reload(),
+      window.SPT.Links.reload(),
+      window.SPT.Email.reload(),
+      window.SPT.WhatsApp.reload(),
+      window.SPT.VcfContacts.reload()
+    ]);
+  }
+
+  function handleUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    const shareTitle = params.get('share_title');
+    const shareText = params.get('share_text');
+    const shareUrl = params.get('share_url');
+    const viewParam = params.get('view');
+    const actionParam = params.get('action');
+
+    if (shareTitle || shareText || shareUrl) {
+      navigate('links');
+      window.SPT.Links.handleIncomingShare({
+        title: shareTitle || '',
+        text: shareText || '',
+        url: shareUrl || ''
+      });
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    if (viewParam && VIEW_TITLES[viewParam]) {
+      navigate(viewParam);
+      if (viewParam === 'notes' && actionParam === 'new') {
+        window.SPT.Notes.createNewNote();
+      } else if (viewParam === 'links' && actionParam === 'new') {
+        window.SPT.Links.openNewLinkForm();
+      }
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else {
+      navigate('dashboard');
+    }
+  }
+
+  function bindGlobalUi() {
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        navigate(btn.getAttribute('data-view'));
+      });
+    });
+
+    document.getElementById('topbarSearchBtn')?.addEventListener('click', () => navigate('global-search'));
+
+    document.getElementById('themeToggleBtn')?.addEventListener('click', async () => {
+      const current = document.documentElement.getAttribute('data-bs-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      window.SPT.State.settings.theme = next;
+      applyTheme(next);
+      await saveSettings();
+    });
+
+    document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => {
+      document.getElementById('desktopSidebar')?.classList.toggle('collapsed');
+      document.getElementById('appShell')?.classList.toggle('sidebar-collapsed');
+    });
+
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (window.SPT.State.settings.theme === 'system') applyTheme('system');
+    });
+
+    // Global Desktop Shortcuts
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navigate('global-search');
+      } else if (e.altKey && e.key === '1') {
+        e.preventDefault(); navigate('dashboard');
+      } else if (e.altKey && e.key === '2') {
+        e.preventDefault(); navigate('calculator');
+      } else if (e.altKey && e.key === '3') {
+        e.preventDefault(); navigate('notes');
+      } else if (e.altKey && e.key === '4') {
+        e.preventDefault(); navigate('links');
+      }
+    });
+  }
+
+  async function updateStorageBadge() {
+    const el = document.getElementById('sidebarStorageBadge');
+    if (!el) return;
+    const est = await DB.getStorageEstimate();
+    if (est.supported) {
+      el.textContent = `Local: ${Utils.formatBytes(est.usage)}`;
+    }
+  }
+
+  async function init() {
+    try {
+      await DB.open();
+      await loadSettings();
+      applyTheme(window.SPT.State.settings.theme);
+
+      await Promise.all([
+        window.SPT.Calculator.init(),
+        window.SPT.Notes.init(),
+        window.SPT.Links.init(),
+        window.SPT.Email.init(),
+        window.SPT.WhatsApp.init(),
+        window.SPT.VcfContacts.init()
+      ]);
+
+      bindGlobalUi();
+      window.SPT.PWA.init();
+      handleUrlParams();
+      updateStorageBadge();
+      window.SPT.Backup.checkBackupReminder();
+    } catch (err) {
+      console.error('Initialization error:', err);
+      Utils.showToast(`Storage initialization error: ${err.message}`, 'error');
+    } finally {
+      const splash = document.getElementById('sptSplashScreen');
+      if (splash) {
+        setTimeout(() => splash.classList.add('hidden'), 350);
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  return {
+    navigate,
+    saveSettings,
+    applyTheme,
+    recordRecent,
+    reloadAllModules
+  };
+})();
