@@ -27,6 +27,9 @@ window.SPT.Backup = (() => {
     vcfContacts: 'VCF / Phone Contacts',
     calendarEvents: 'Calendar & Reminders',
     alarms: 'Alarms',
+    digitalCards: 'Digital Visiting Cards',
+    digitalCardCategories: 'Visiting Card Categories',
+    digitalCardTemplates: 'Visiting Card Templates',
     appSettings: 'App Settings'
   };
 

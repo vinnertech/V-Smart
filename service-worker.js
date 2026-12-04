@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.9.0';
+const CACHE_VERSION = 'spt-v2.0.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -7,6 +7,7 @@ const APP_SHELL_ASSETS = [
   './index.html',
   './manifest.json',
   './css/app.css',
+  './css/digital-card.css',
   './js/utils.js',
   './js/db.js',
   './js/calc-engine.js',
@@ -17,7 +18,13 @@ const APP_SHELL_ASSETS = [
   './js/email.js',
   './js/whatsapp.js',
   './js/vcf.js',
-  './js/visiting-card.js',
+  './js/digital-card-templates.js',
+  './js/digital-card-storage.js',
+  './js/digital-card-vcard.js',
+  './js/digital-card-qr.js',
+  './js/digital-card-export.js',
+  './js/digital-card-share.js',
+  './js/digital-card-editor.js',
   './js/calendar.js',
   './js/dashboard.js',
   './js/backup.js',

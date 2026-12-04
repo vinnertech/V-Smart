@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -27,6 +27,9 @@ window.SPT.DB = (() => {
     VCF_CONTACTS: 'vcfContacts',
     CALENDAR_EVENTS: 'calendarEvents',
     ALARMS: 'alarms',
+    DIGITAL_CARDS: 'digitalCards',
+    DIGITAL_CARD_CATEGORIES: 'digitalCardCategories',
+    DIGITAL_CARD_TEMPLATES: 'digitalCardTemplates',
     APP_SETTINGS: 'appSettings',
     BACKUPS: 'backups'
   };
@@ -138,6 +141,21 @@ window.SPT.DB = (() => {
         ensureStore(STORES.ALARMS, 'id', [
           { name: 'enabled', keyPath: 'enabled' },
           { name: 'time', keyPath: 'time' }
+        ]);
+
+        ensureStore(STORES.DIGITAL_CARDS, 'id', [
+          { name: 'businessCategory', keyPath: 'businessCategory' },
+          { name: 'isDefault', keyPath: 'isDefault' },
+          { name: 'updatedAt', keyPath: 'updatedAt' }
+        ]);
+
+        ensureStore(STORES.DIGITAL_CARD_CATEGORIES, 'id', [
+          { name: 'active', keyPath: 'active' }
+        ]);
+
+        ensureStore(STORES.DIGITAL_CARD_TEMPLATES, 'id', [
+          { name: 'categoryId', keyPath: 'categoryId' },
+          { name: 'active', keyPath: 'active' }
         ]);
 
         ensureStore(STORES.APP_SETTINGS, 'key', []);
