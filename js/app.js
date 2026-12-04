@@ -243,7 +243,14 @@ window.SPT.App = (() => {
     }
   }
 
+  function hideSplashScreen() {
+    const splash = document.getElementById('sptSplashScreen');
+    if (splash) splash.classList.add('hidden');
+  }
+
   async function init() {
+    // Failsafe: never allow splash screen to block the UI for more than 2.5 seconds
+    const splashFailsafe = setTimeout(hideSplashScreen, 2500);
     try {
       await DB.open();
       await loadSettings();
@@ -267,12 +274,12 @@ window.SPT.App = (() => {
       window.SPT.Backup.checkBackupReminder();
     } catch (err) {
       console.error('Initialization error:', err);
-      Utils.showToast(`Storage initialization error: ${err.message}`, 'error');
+      Utils.showToast(`Startup warning: ${err.message}`, 'error');
+      bindGlobalUi();
+      navigate('dashboard');
     } finally {
-      const splash = document.getElementById('sptSplashScreen');
-      if (splash) {
-        setTimeout(() => splash.classList.add('hidden'), 350);
-      }
+      clearTimeout(splashFailsafe);
+      setTimeout(hideSplashScreen, 250);
     }
   }
 

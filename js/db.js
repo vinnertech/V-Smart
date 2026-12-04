@@ -44,6 +44,20 @@ window.SPT.DB = (() => {
         return;
       }
       const req = indexedDB.open(DB_NAME, DB_VERSION);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('IndexedDB open timed out (close other open tabs of this app and reload).'));
+        }
+      }, 4500);
+
+      req.onblocked = () => {
+        if (dbInstance) {
+          try { dbInstance.close(); } catch (_) {}
+          dbInstance = null;
+        }
+      };
 
       req.onupgradeneeded = (event) => {
         const db = event.target.result;
@@ -163,6 +177,9 @@ window.SPT.DB = (() => {
       };
 
       req.onsuccess = (event) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         dbInstance = event.target.result;
         dbInstance.onversionchange = () => {
           dbInstance.close();
@@ -172,6 +189,9 @@ window.SPT.DB = (() => {
       };
 
       req.onerror = () => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         reject(req.error || new Error('Failed to open IndexedDB.'));
       };
     });
