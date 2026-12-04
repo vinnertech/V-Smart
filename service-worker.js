@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.4.1';
+const CACHE_VERSION = 'vsmart-v2.5.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -27,6 +27,13 @@ const APP_SHELL_ASSETS = [
   './js/digital-card-share.js',
   './js/digital-card-editor.js',
   './js/calendar.js',
+  './js/erp/erp-tax.js',
+  './js/erp/erp-store.js',
+  './js/erp/erp-csv.js',
+  './js/erp/erp-invoice-print.js',
+  './js/erp/erp-reports.js',
+  './js/erp/erp-pos.js',
+  './js/erp/erp-ui.js',
   './js/dashboard.js',
   './js/backup.js',
   './js/pwa.js',
@@ -44,7 +51,8 @@ const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
   'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
-  'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
+  'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'
 ];
 
 self.addEventListener('install', (event) => {

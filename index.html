@@ -64,6 +64,7 @@
         <button class="spt-nav-item" data-view="whatsapp-numbers"><i class="bi bi-chat-dots-fill"></i><span class="spt-nav-label">WhatsApp Numbers</span></button>
         <button class="spt-nav-item" data-view="vcf-contacts"><i class="bi bi-person-vcard-fill"></i><span class="spt-nav-label">VCF Contacts</span></button>
         <button class="spt-nav-item" data-view="visiting-card"><i class="bi bi-credit-card-2-front-fill"></i><span class="spt-nav-label">Visiting Card</span></button>
+        <button class="spt-nav-item" data-view="billing-erp"><i class="bi bi-shop-window"></i><span class="spt-nav-label">Billing &amp; POS ERP</span></button>
         <button class="spt-nav-item" data-view="favorites"><i class="bi bi-star-fill"></i><span class="spt-nav-label">Favorites</span></button>
         <button class="spt-nav-item" data-view="global-search"><i class="bi bi-search"></i><span class="spt-nav-label">Global Search</span></button>
         <button class="spt-nav-item" data-view="backup"><i class="bi bi-cloud-arrow-down-fill"></i><span class="spt-nav-label">Backup &amp; Restore</span></button>
@@ -124,6 +125,7 @@
         <section id="view-whatsapp-numbers" class="spt-view" aria-label="WhatsApp Numbers"></section>
         <section id="view-vcf-contacts" class="spt-view" aria-label="VCF Contacts"></section>
         <section id="view-visiting-card" class="spt-view" aria-label="Digital Visiting Card"></section>
+        <section id="view-billing-erp" class="spt-view" aria-label="Billing, POS and Inventory ERP"></section>
         <section id="view-favorites" class="spt-view" aria-label="Favorites"></section>
         <section id="view-global-search" class="spt-view" aria-label="Global Search"></section>
         <section id="view-backup" class="spt-view" aria-label="Backup and Restore"></section>
@@ -169,6 +171,7 @@
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="vcf-contacts" data-bs-dismiss="offcanvas"><i class="bi bi-person-vcard fs-4"></i><small>VCF Contacts</small></button></div>
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="calendar" data-bs-dismiss="offcanvas"><i class="bi bi-calendar-event fs-4"></i><small>Calendar</small></button></div>
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="visiting-card" data-bs-dismiss="offcanvas"><i class="bi bi-credit-card-2-front fs-4"></i><small>Visit Card</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="billing-erp" data-bs-dismiss="offcanvas"><i class="bi bi-shop-window fs-4"></i><small>Billing ERP</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="favorites" data-bs-dismiss="offcanvas"><i class="bi bi-star-fill fs-4 text-warning"></i><small>Favorites</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="global-search" data-bs-dismiss="offcanvas"><i class="bi bi-search fs-4"></i><small>Search</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="backup" data-bs-dismiss="offcanvas"><i class="bi bi-cloud-arrow-down fs-4"></i><small>Backup</small></button></div>
@@ -272,6 +275,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" crossorigin="anonymous"></script>
 
   <!-- Application Modules -->
   <script defer src="./js/utils.js"></script>
@@ -293,6 +297,13 @@
   <script defer src="./js/digital-card-share.js"></script>
   <script defer src="./js/digital-card-editor.js"></script>
   <script defer src="./js/calendar.js"></script>
+  <script defer src="./js/erp/erp-tax.js"></script>
+  <script defer src="./js/erp/erp-store.js"></script>
+  <script defer src="./js/erp/erp-csv.js"></script>
+  <script defer src="./js/erp/erp-invoice-print.js"></script>
+  <script defer src="./js/erp/erp-reports.js"></script>
+  <script defer src="./js/erp/erp-pos.js"></script>
+  <script defer src="./js/erp/erp-ui.js"></script>
   <script defer src="./js/dashboard.js"></script>
   <script defer src="./js/backup.js"></script>
   <script defer src="./js/pwa.js"></script>

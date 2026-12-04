@@ -30,7 +30,20 @@ window.SPT.Backup = (() => {
     digitalCards: 'Digital Visiting Cards',
     digitalCardCategories: 'Visiting Card Categories',
     digitalCardTemplates: 'Visiting Card Templates',
-    appSettings: 'App Settings'
+    appSettings: 'App Settings',
+    erpBusinessSettings: 'ERP Business Settings',
+    erpCategories: 'ERP Categories',
+    erpProducts: 'ERP Products & Services',
+    erpCustomers: 'ERP Customers',
+    erpSuppliers: 'ERP Suppliers',
+    erpInvoices: 'ERP Invoices',
+    erpPayments: 'ERP Payments',
+    erpPurchases: 'ERP Purchases',
+    erpInventoryMovements: 'ERP Stock Movements',
+    erpBatches: 'ERP Pharmacy Batches',
+    erpExpenses: 'ERP Expenses',
+    erpKotOrders: 'ERP Restaurant KOTs',
+    erpServiceJobs: 'ERP Service Jobs'
   };
 
   async function exportFullJson() {

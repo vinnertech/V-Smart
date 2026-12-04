@@ -1,0 +1,952 @@
+/**
+ * V-SmartApp by VinnerTECH - ERP Data Store, Atomic Transactions & Business Modes
+ */
+window.SPT = window.SPT || {};
+
+window.SPT.ErpStore = (() => {
+  'use strict';
+
+  const { DB, Utils, ErpTax } = window.SPT;
+
+  const BUSINESS_MODES = {
+    retail: {
+      id: 'retail',
+      label: 'Retail / Wholesale Shop',
+      icon: 'bi-shop',
+      desc: 'SKU/Barcode search, HSN, decimal units, automatic stock deduction, low-stock alerts & wholesale pricing.',
+      defaultLayout: '80mm',
+      defaultTrackStock: true,
+      strictStockDefault: true
+    },
+    restaurant: {
+      id: 'restaurant',
+      label: 'Hotel / Restaurant / Cafe',
+      icon: 'bi-cup-hot-fill',
+      desc: 'Tables, Tokens, Dine-in/Takeaway/Delivery, KOT printing, Order status & FSSAI.',
+      defaultLayout: '80mm',
+      defaultTrackStock: false,
+      strictStockDefault: false
+    },
+    service: {
+      id: 'service',
+      label: 'Service / Repair / Salon',
+      icon: 'bi-tools',
+      desc: 'Job cards, Technician assignment, decimal labour hours, warranty & parts used.',
+      defaultLayout: 'a5',
+      defaultTrackStock: false,
+      strictStockDefault: false
+    },
+    pharmacy: {
+      id: 'pharmacy',
+      label: 'Pharmacy / Clinic',
+      icon: 'bi-capsule',
+      desc: 'Batch-wise stock, Expiry validation & alerts, Patient/Doctor/Rx fields & manufacturer.',
+      defaultLayout: '80mm',
+      defaultTrackStock: true,
+      strictStockDefault: true
+    },
+    agency: {
+      id: 'agency',
+      label: 'Freelancer / B2B / Agency',
+      icon: 'bi-briefcase-fill',
+      desc: 'Formal A4 tax invoice, SAC codes, PO/Project ref, Due date, Place of Supply & Bank/UPI.',
+      defaultLayout: 'a4',
+      defaultTrackStock: false,
+      strictStockDefault: false
+    }
+  };
+
+  const SUPPORTED_UNITS = ['pcs', 'kg', 'gm', 'ltr', 'ml', 'box', 'pack', 'dozen', 'meter', 'feet', 'hour', 'day', 'service'];
+  const DEFAULT_TAX_RATES = [0, 5, 12, 18, 28];
+
+  const DEFAULT_SETTINGS = {
+    key: 'primary',
+    businessMode: 'retail',
+    businessName: 'My VinnerTECH Store',
+    tagline: 'Quality Products & Services',
+    ownerName: '',
+    businessCategory: 'General Trade',
+    gstin: '',
+    pan: '',
+    fssai: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: 'Gujarat',
+    pincode: '',
+    stateCode: '24',
+    country: 'India',
+    currency: 'INR',
+    currencySymbol: '₹',
+    logoBase64: '',
+    logoPosition: 'left',
+    showLogo: true,
+    invoicePrefix: 'INV-',
+    nextInvoiceSeq: 1,
+    taxMode: 'exclusive',
+    defaultLayout: 'a4',
+    defaultPaymentMethod: 'Cash',
+    enableRoundOff: true,
+    allowNegativeStock: false,
+    allowExpiredSale: false,
+    trackStockDefault: true,
+    upiId: '',
+    bankDetails: '',
+    footerTerms: 'Thank you for your business! Subject to local jurisdiction.',
+    customFields: [
+      { label: 'Reference / PO No', type: 'text', required: false, visible: false },
+      { label: 'Vehicle / Project ID', type: 'text', required: false, visible: false }
+    ]
+  };
+
+  let settings = { ...DEFAULT_SETTINGS };
+  let categories = [];
+  let products = [];
+  let customers = [];
+  let suppliers = [];
+  let invoices = [];
+  let payments = [];
+  let purchases = [];
+  let movements = [];
+  let batches = [];
+  let expenses = [];
+  let kots = [];
+  let jobs = [];
+
+  async function init() {
+    await reload();
+  }
+
+  async function reload() {
+    const [
+      savedSet, cats, prods, custs, sups, invs, pays, purchs, movs, bats, exps, kotList, jobList
+    ] = await Promise.all([
+      DB.get(DB.STORES.ERP_SETTINGS, 'primary'),
+      DB.getAll(DB.STORES.ERP_CATEGORIES),
+      DB.getAll(DB.STORES.ERP_PRODUCTS),
+      DB.getAll(DB.STORES.ERP_CUSTOMERS),
+      DB.getAll(DB.STORES.ERP_SUPPLIERS),
+      DB.getAll(DB.STORES.ERP_INVOICES),
+      DB.getAll(DB.STORES.ERP_PAYMENTS),
+      DB.getAll(DB.STORES.ERP_PURCHASES),
+      DB.getAll(DB.STORES.ERP_MOVEMENTS),
+      DB.getAll(DB.STORES.ERP_BATCHES),
+      DB.getAll(DB.STORES.ERP_EXPENSES),
+      DB.getAll(DB.STORES.ERP_KOTS),
+      DB.getAll(DB.STORES.ERP_JOBS)
+    ]);
+
+    settings = {
+      ...DEFAULT_SETTINGS,
+      ...(savedSet || {}),
+      customFields: Array.isArray(savedSet?.customFields) && savedSet.customFields.length === 2
+        ? savedSet.customFields
+        : DEFAULT_SETTINGS.customFields.map((f) => ({ ...f }))
+    };
+    categories = cats.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    products = prods.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    customers = custs.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    suppliers = sups.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    invoices = invs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    payments = pays.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    purchases = purchs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    movements = movs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    batches = bats.sort((a, b) => String(a.expiryDate || '').localeCompare(String(b.expiryDate || '')));
+    expenses = exps.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    kots = kotList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    jobs = jobList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  function getSettings() { return settings; }
+
+  async function saveSettings(patch) {
+    settings = { ...settings, ...patch, key: 'primary' };
+    await DB.put(DB.STORES.ERP_SETTINGS, settings);
+    return settings;
+  }
+
+  function formatMoney(n) {
+    const sym = settings.currencySymbol || '₹';
+    const locale = settings.currency === 'INR' ? 'en-IN' : 'en-US';
+    const val = ErpTax.round2(n);
+    return `${sym}${val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function generateNextInvoiceNumber() {
+    const prefix = settings.invoicePrefix || 'INV-';
+    let seq = Math.max(1, parseInt(settings.nextInvoiceSeq, 10) || 1);
+    const existingNums = new Set(invoices.map((i) => i.invoiceNumber));
+    let candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+    while (existingNums.has(candidate)) {
+      seq++;
+      candidate = `${prefix}${String(seq).padStart(4, '0')}`;
+    }
+    return { invoiceNumber: candidate, nextSeq: seq + 1 };
+  }
+
+  // ---- Categories ----
+  async function saveCategory(cat) {
+    const rec = {
+      id: cat.id || Utils.generateId('ecat'),
+      name: String(cat.name || '').trim(),
+      description: String(cat.description || '').trim(),
+      createdAt: cat.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    if (!rec.name) throw new Error('Category name is required');
+    await DB.put(DB.STORES.ERP_CATEGORIES, rec);
+    await reload();
+    return rec;
+  }
+
+  async function deleteCategory(id) {
+    await DB.remove(DB.STORES.ERP_CATEGORIES, id);
+    await reload();
+  }
+
+  // ---- Products ----
+  async function saveProduct(prod) {
+    const isNew = !prod.id;
+    const openStock = Number(prod.openingStock) || 0;
+    const currStock = isNew ? (prod.currentStock !== undefined ? Number(prod.currentStock) : openStock) : Number(prod.currentStock || 0);
+    const rec = {
+      id: prod.id || Utils.generateId('eprod'),
+      name: String(prod.name || '').trim(),
+      description: String(prod.description || '').trim(),
+      sku: String(prod.sku || '').trim() || `SKU-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+      barcode: String(prod.barcode || '').trim(),
+      hsnSac: String(prod.hsnSac || '').trim(),
+      category: String(prod.category || 'General').trim(),
+      unit: String(prod.unit || 'pcs').trim(),
+      purchasePrice: ErpTax.round2(prod.purchasePrice),
+      sellingPrice: ErpTax.round2(prod.sellingPrice),
+      wholesalePrice: ErpTax.round2(prod.wholesalePrice || prod.sellingPrice),
+      taxRate: Number(prod.taxRate) || 0,
+      openingStock: openStock,
+      currentStock: currStock,
+      minStock: Number(prod.minStock) || 0,
+      trackStock: prod.trackStock !== undefined ? Boolean(prod.trackStock) : settings.trackStockDefault,
+      manufacturer: String(prod.manufacturer || '').trim(),
+      imageBase64: prod.imageBase64 || '',
+      active: prod.active !== false,
+      createdAt: prod.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    if (!rec.name) throw new Error('Product / Service name is required');
+
+    await DB.put(DB.STORES.ERP_PRODUCTS, rec);
+    if (isNew && rec.trackStock && rec.currentStock !== 0) {
+      await DB.put(DB.STORES.ERP_MOVEMENTS, {
+        id: Utils.generateId('emov'),
+        productId: rec.id,
+        productName: rec.name,
+        type: 'opening',
+        qtyChange: rec.currentStock,
+        prevQty: 0,
+        newQty: rec.currentStock,
+        referenceId: rec.id,
+        reason: 'Opening stock on creation',
+        notes: '',
+        createdAt: Date.now()
+      });
+    }
+    await reload();
+    return rec;
+  }
+
+  async function deleteProduct(id) {
+    const used = invoices.some((inv) => (inv.items || []).some((it) => it.productId === id));
+    if (used) {
+      const p = products.find((x) => x.id === id);
+      if (p) {
+        p.active = false;
+        p.updatedAt = Date.now();
+        await DB.put(DB.STORES.ERP_PRODUCTS, p);
+        await reload();
+        return { archived: true };
+      }
+    }
+    await DB.remove(DB.STORES.ERP_PRODUCTS, id);
+    await reload();
+    return { archived: false };
+  }
+
+  // ---- Customers ----
+  async function saveCustomer(cust) {
+    const rec = {
+      id: cust.id || Utils.generateId('ecust'),
+      name: String(cust.name || '').trim(),
+      mobile: String(cust.mobile || '').trim(),
+      email: String(cust.email || '').trim(),
+      billingAddress: String(cust.billingAddress || '').trim(),
+      shippingAddress: String(cust.shippingAddress || '').trim(),
+      state: String(cust.state || settings.state || '').trim(),
+      gstin: String(cust.gstin || '').trim().toUpperCase(),
+      customerType: cust.customerType || 'Retail',
+      openingBalance: ErpTax.round2(cust.openingBalance),
+      outstandingBalance: cust.id ? ErpTax.round2(cust.outstandingBalance) : ErpTax.round2(cust.openingBalance),
+      creditLimit: ErpTax.round2(cust.creditLimit),
+      notes: String(cust.notes || '').trim(),
+      active: cust.active !== false,
+      createdAt: cust.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    if (!rec.name) throw new Error('Customer name is required');
+    await DB.put(DB.STORES.ERP_CUSTOMERS, rec);
+    await reload();
+    return rec;
+  }
+
+  async function deleteCustomer(id) {
+    const hasTx = invoices.some((i) => i.customerId === id) || payments.some((p) => p.customerId === id);
+    if (hasTx) {
+      const c = customers.find((x) => x.id === id);
+      if (c) {
+        c.active = false;
+        c.updatedAt = Date.now();
+        await DB.put(DB.STORES.ERP_CUSTOMERS, c);
+        await reload();
+        return { archived: true };
+      }
+    }
+    await DB.remove(DB.STORES.ERP_CUSTOMERS, id);
+    await reload();
+    return { archived: false };
+  }
+
+  // ---- Suppliers ----
+  async function saveSupplier(sup) {
+    const rec = {
+      id: sup.id || Utils.generateId('esup'),
+      name: String(sup.name || '').trim(),
+      mobile: String(sup.mobile || '').trim(),
+      email: String(sup.email || '').trim(),
+      address: String(sup.address || '').trim(),
+      gstin: String(sup.gstin || '').trim().toUpperCase(),
+      openingBalance: ErpTax.round2(sup.openingBalance),
+      outstandingBalance: sup.id ? ErpTax.round2(sup.outstandingBalance) : ErpTax.round2(sup.openingBalance),
+      notes: String(sup.notes || '').trim(),
+      active: sup.active !== false,
+      createdAt: sup.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    if (!rec.name) throw new Error('Supplier name is required');
+    await DB.put(DB.STORES.ERP_SUPPLIERS, rec);
+    await reload();
+    return rec;
+  }
+
+  // ---- Batches (Pharmacy) ----
+  async function saveBatch(batch) {
+    const rec = {
+      id: batch.id || Utils.generateId('ebat'),
+      productId: batch.productId,
+      batchNumber: String(batch.batchNumber || '').trim(),
+      mfgDate: String(batch.mfgDate || '').trim(),
+      expiryDate: String(batch.expiryDate || '').trim(),
+      manufacturer: String(batch.manufacturer || '').trim(),
+      purchasePrice: ErpTax.round2(batch.purchasePrice),
+      sellingPrice: ErpTax.round2(batch.sellingPrice),
+      availableQty: Number(batch.availableQty) || 0,
+      createdAt: batch.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    if (!rec.productId || !rec.batchNumber) throw new Error('Product and Batch Number are required');
+    await DB.put(DB.STORES.ERP_BATCHES, rec);
+    await reload();
+    return rec;
+  }
+
+  // ---- Atomic Sale Completion ----
+  async function completeSale(payload) {
+    const {
+      items = [],
+      customerId = '',
+      customerSnapshot = {},
+      date = new Date().toISOString().slice(0, 10),
+      taxMode = settings.taxMode,
+      placeOfSupply = settings.state,
+      forceIgst = false,
+      invoiceDiscountType = 'flat',
+      invoiceDiscountValue = 0,
+      splitPayments = [], // [{ method, amount, reference }]
+      modeMeta = {},
+      customFieldValues = [],
+      layout = settings.defaultLayout,
+      notes = ''
+    } = payload;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('Add at least one product or service to create an invoice.');
+    }
+
+    const calc = ErpTax.calculateInvoice(items, {
+      taxMode,
+      businessState: settings.state,
+      placeOfSupply,
+      forceIgst,
+      invoiceDiscountType,
+      invoiceDiscountValue,
+      enableRoundOff: settings.enableRoundOff
+    });
+
+    const grandTotal = calc.grandTotal;
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    // Validate stock & pharmacy batch expiry BEFORE writing
+    const prodUpdates = new Map();
+    const batchUpdates = new Map();
+    const movementRecords = [];
+
+    for (const line of calc.items) {
+      if (!line.productId) continue;
+      const prod = products.find((p) => p.id === line.productId);
+      if (!prod) continue;
+
+      if (prod.trackStock) {
+        const cur = prodUpdates.has(prod.id) ? prodUpdates.get(prod.id).currentStock : Number(prod.currentStock || 0);
+        const nextQty = ErpTax.round2(cur - line.qty);
+        if (nextQty < 0 && !settings.allowNegativeStock && ['retail', 'pharmacy'].includes(settings.businessMode)) {
+          throw new Error(`Insufficient stock for "${prod.name}". Available: ${cur} ${prod.unit}, Requested: ${line.qty}`);
+        }
+        prodUpdates.set(prod.id, { ...prod, currentStock: nextQty, updatedAt: Date.now() });
+        movementRecords.push({
+          id: Utils.generateId('emov'),
+          productId: prod.id,
+          productName: prod.name,
+          type: 'sale',
+          qtyChange: -line.qty,
+          prevQty: cur,
+          newQty: nextQty,
+          referenceId: '', // filled below with invoiceId
+          reason: 'Invoice Sale',
+          notes: line.batchNumber ? `Batch: ${line.batchNumber}` : '',
+          createdAt: Date.now()
+        });
+      }
+
+      if (line.batchId) {
+        const bat = batches.find((b) => b.id === line.batchId);
+        if (bat) {
+          if (bat.expiryDate && bat.expiryDate < todayStr && !settings.allowExpiredSale) {
+            throw new Error(`Batch "${bat.batchNumber}" for "${prod.name}" expired on ${bat.expiryDate}. Sale blocked.`);
+          }
+          const curB = batchUpdates.has(bat.id) ? batchUpdates.get(bat.id).availableQty : Number(bat.availableQty || 0);
+          const nextB = ErpTax.round2(curB - line.qty);
+          if (nextB < 0 && !settings.allowNegativeStock) {
+            throw new Error(`Insufficient batch stock (${bat.batchNumber}) for "${prod.name}". Available: ${curB}`);
+          }
+          batchUpdates.set(bat.id, { ...bat, availableQty: nextB, updatedAt: Date.now() });
+        }
+      }
+    }
+
+    // Payment reconciliation
+    const cleanPayments = splitPayments
+      .map((p) => ({ method: p.method || 'Cash', amount: ErpTax.round2(p.amount), reference: p.reference || '' }))
+      .filter((p) => p.amount > 0);
+
+    const creditEntered = cleanPayments.filter((p) => p.method === 'Credit').reduce((s, p) => s + p.amount, 0);
+    const nonCreditPaid = ErpTax.round2(cleanPayments.filter((p) => p.method !== 'Credit').reduce((s, p) => s + p.amount, 0));
+    const amountReceived = Math.min(grandTotal, nonCreditPaid);
+    const pendingBalance = ErpTax.round2(Math.max(0, grandTotal - amountReceived));
+
+    let paymentStatus = 'Paid';
+    if (amountReceived <= 0 && grandTotal > 0) {
+      paymentStatus = creditEntered > 0 ? 'Credit' : 'Pending';
+    } else if (pendingBalance > 0) {
+      paymentStatus = 'Partially Paid';
+    }
+
+    const { invoiceNumber, nextSeq } = generateNextInvoiceNumber();
+    const invoiceId = Utils.generateId('einv');
+    const now = Date.now();
+
+    const invoiceRecord = {
+      id: invoiceId,
+      invoiceNumber,
+      date,
+      createdAt: now,
+      updatedAt: now,
+      status: 'completed',
+      businessMode: settings.businessMode,
+      businessSnapshot: {
+        businessName: settings.businessName,
+        tagline: settings.tagline,
+        gstin: settings.gstin,
+        pan: settings.pan,
+        fssai: settings.fssai,
+        phone: settings.phone,
+        email: settings.email,
+        address: settings.address,
+        city: settings.city,
+        state: settings.state,
+        pincode: settings.pincode,
+        stateCode: settings.stateCode,
+        upiId: settings.upiId,
+        bankDetails: settings.bankDetails,
+        footerTerms: settings.footerTerms,
+        logoBase64: settings.showLogo ? settings.logoBase64 : '',
+        logoPosition: settings.logoPosition
+      },
+      customerId: customerId || '',
+      customerSnapshot: {
+        name: customerSnapshot.name || 'Walk-in Customer',
+        mobile: customerSnapshot.mobile || '',
+        email: customerSnapshot.email || '',
+        billingAddress: customerSnapshot.billingAddress || '',
+        state: customerSnapshot.state || placeOfSupply || settings.state,
+        gstin: customerSnapshot.gstin || ''
+      },
+      placeOfSupply,
+      taxMode: calc.taxMode,
+      supplyType: calc.supplyType,
+      items: calc.items,
+      grossTotal: calc.grossTotal,
+      itemDiscountTotal: calc.itemDiscountTotal,
+      invoiceDiscountType,
+      invoiceDiscountValue,
+      invoiceDiscountTotal: calc.invoiceDiscountTotal,
+      totalDiscount: calc.totalDiscount,
+      taxableValue: calc.taxableValue,
+      cgstTotal: calc.cgstTotal,
+      sgstTotal: calc.sgstTotal,
+      igstTotal: calc.igstTotal,
+      taxTotal: calc.taxTotal,
+      roundOff: calc.roundOff,
+      grandTotal,
+      amountReceived,
+      pendingBalance,
+      paymentStatus,
+      paymentsSummary: cleanPayments,
+      modeMeta,
+      customFieldValues,
+      layout,
+      notes
+    };
+
+    const paymentRecords = cleanPayments
+      .filter((p) => p.method !== 'Credit')
+      .map((p) => ({
+        id: Utils.generateId('epay'),
+        invoiceId,
+        invoiceNumber,
+        customerId: customerId || '',
+        customerName: invoiceRecord.customerSnapshot.name,
+        type: 'receipt',
+        method: p.method,
+        amount: p.amount,
+        reference: p.reference,
+        date,
+        createdAt: now
+      }));
+
+    movementRecords.forEach((m) => { m.referenceId = invoiceId; m.notes = `${invoiceNumber}${m.notes ? ` • ${m.notes}` : ''}`; });
+
+    let updatedCustomer = null;
+    if (customerId && pendingBalance > 0) {
+      const cust = customers.find((c) => c.id === customerId);
+      if (cust) {
+        updatedCustomer = {
+          ...cust,
+          outstandingBalance: ErpTax.round2((cust.outstandingBalance || 0) + pendingBalance),
+          updatedAt: now
+        };
+      }
+    }
+
+    const updatedSettings = { ...settings, nextInvoiceSeq: nextSeq, key: 'primary' };
+
+    // Single atomic multi-store transaction
+    await DB.runTransaction([
+      DB.STORES.ERP_INVOICES,
+      DB.STORES.ERP_PAYMENTS,
+      DB.STORES.ERP_PRODUCTS,
+      DB.STORES.ERP_BATCHES,
+      DB.STORES.ERP_MOVEMENTS,
+      DB.STORES.ERP_CUSTOMERS,
+      DB.STORES.ERP_SETTINGS
+    ], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_INVOICES).put(invoiceRecord);
+      const payStore = tx.objectStore(DB.STORES.ERP_PAYMENTS);
+      paymentRecords.forEach((pr) => payStore.put(pr));
+      const prodStore = tx.objectStore(DB.STORES.ERP_PRODUCTS);
+      prodUpdates.forEach((pr) => prodStore.put(pr));
+      const batStore = tx.objectStore(DB.STORES.ERP_BATCHES);
+      batchUpdates.forEach((b) => batStore.put(b));
+      const movStore = tx.objectStore(DB.STORES.ERP_MOVEMENTS);
+      movementRecords.forEach((m) => movStore.put(m));
+      if (updatedCustomer) {
+        tx.objectStore(DB.STORES.ERP_CUSTOMERS).put(updatedCustomer);
+      }
+      tx.objectStore(DB.STORES.ERP_SETTINGS).put(updatedSettings);
+    });
+
+    await reload();
+    return invoiceRecord;
+  }
+
+  // ---- Record Additional Payment (Credit / Udhaar Collection) ----
+  async function recordAdditionalPayment({ invoiceId, customerId, amount, method = 'Cash', date = new Date().toISOString().slice(0, 10), reference = '' }) {
+    const amt = ErpTax.round2(amount);
+    if (amt <= 0) throw new Error('Payment amount must be greater than 0');
+
+    const now = Date.now();
+    const payRec = {
+      id: Utils.generateId('epay'),
+      invoiceId: invoiceId || '',
+      invoiceNumber: '',
+      customerId: customerId || '',
+      customerName: '',
+      type: 'receipt',
+      method,
+      amount: amt,
+      reference,
+      date,
+      createdAt: now
+    };
+
+    let invToUpdate = null;
+    if (invoiceId) {
+      const inv = invoices.find((i) => i.id === invoiceId);
+      if (inv) {
+        const applied = Math.min(amt, inv.pendingBalance || 0);
+        const newRec = ErpTax.round2((inv.amountReceived || 0) + applied);
+        const newPend = ErpTax.round2(Math.max(0, (inv.grandTotal || 0) - newRec));
+        invToUpdate = {
+          ...inv,
+          amountReceived: newRec,
+          pendingBalance: newPend,
+          paymentStatus: newPend <= 0 ? 'Paid' : 'Partially Paid',
+          updatedAt: now
+        };
+        payRec.invoiceNumber = inv.invoiceNumber;
+        payRec.customerId = payRec.customerId || inv.customerId;
+        payRec.customerName = inv.customerSnapshot?.name || '';
+      }
+    }
+
+    let custToUpdate = null;
+    if (payRec.customerId) {
+      const cust = customers.find((c) => c.id === payRec.customerId);
+      if (cust) {
+        payRec.customerName = payRec.customerName || cust.name;
+        custToUpdate = {
+          ...cust,
+          outstandingBalance: ErpTax.round2(Math.max(0, (cust.outstandingBalance || 0) - amt)),
+          updatedAt: now
+        };
+      }
+    }
+
+    await DB.runTransaction([DB.STORES.ERP_PAYMENTS, DB.STORES.ERP_INVOICES, DB.STORES.ERP_CUSTOMERS], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_PAYMENTS).put(payRec);
+      if (invToUpdate) tx.objectStore(DB.STORES.ERP_INVOICES).put(invToUpdate);
+      if (custToUpdate) tx.objectStore(DB.STORES.ERP_CUSTOMERS).put(custToUpdate);
+    });
+
+    await reload();
+    return payRec;
+  }
+
+  // ---- Cancel / Reverse Invoice (Immutable Audit) ----
+  async function cancelInvoice(invoiceId, reason = 'Cancelled by user') {
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) throw new Error('Invoice not found');
+    if (inv.status === 'cancelled') throw new Error('Invoice is already cancelled');
+
+    const now = Date.now();
+    const prodUpdates = [];
+    const movRecords = [];
+
+    for (const line of inv.items || []) {
+      if (!line.productId) continue;
+      const prod = products.find((p) => p.id === line.productId);
+      if (prod && prod.trackStock) {
+        const prev = Number(prod.currentStock || 0);
+        const next = ErpTax.round2(prev + Number(line.qty || 0));
+        prodUpdates.push({ ...prod, currentStock: next, updatedAt: now });
+        movRecords.push({
+          id: Utils.generateId('emov'),
+          productId: prod.id,
+          productName: prod.name,
+          type: 'sales_return',
+          qtyChange: Number(line.qty || 0),
+          prevQty: prev,
+          newQty: next,
+          referenceId: inv.id,
+          reason: `Invoice Cancelled: ${reason}`,
+          notes: inv.invoiceNumber,
+          createdAt: now
+        });
+      }
+    }
+
+    let custUpdate = null;
+    if (inv.customerId && inv.pendingBalance > 0) {
+      const cust = customers.find((c) => c.id === inv.customerId);
+      if (cust) {
+        custUpdate = {
+          ...cust,
+          outstandingBalance: ErpTax.round2(Math.max(0, (cust.outstandingBalance || 0) - inv.pendingBalance)),
+          updatedAt: now
+        };
+      }
+    }
+
+    const updatedInv = { ...inv, status: 'cancelled', cancelReason: reason, updatedAt: now };
+
+    await DB.runTransaction([DB.STORES.ERP_INVOICES, DB.STORES.ERP_PRODUCTS, DB.STORES.ERP_MOVEMENTS, DB.STORES.ERP_CUSTOMERS], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_INVOICES).put(updatedInv);
+      const ps = tx.objectStore(DB.STORES.ERP_PRODUCTS);
+      prodUpdates.forEach((p) => ps.put(p));
+      const ms = tx.objectStore(DB.STORES.ERP_MOVEMENTS);
+      movRecords.forEach((m) => ms.put(m));
+      if (custUpdate) tx.objectStore(DB.STORES.ERP_CUSTOMERS).put(custUpdate);
+    });
+
+    await reload();
+    return updatedInv;
+  }
+
+  // ---- Complete Purchase Entry ----
+  async function completePurchase({ supplierId, supplierName, purchaseNumber, date, items = [], paidAmount = 0, paymentMethod = 'Cash', notes = '' }) {
+    if (!items.length) throw new Error('Add at least one item to record a purchase.');
+    const now = Date.now();
+    const pId = Utils.generateId('epur');
+    let totalAmount = 0;
+    const prodUpdates = [];
+    const movRecords = [];
+    const batchRecords = [];
+
+    for (const it of items) {
+      const qty = Number(it.qty) || 0;
+      const price = Number(it.purchasePrice) || 0;
+      const taxPct = Number(it.taxRate) || 0;
+      const disc = Number(it.discount) || 0;
+      const taxable = Math.max(0, qty * price - disc);
+      const lineTotal = ErpTax.round2(taxable * (1 + taxPct / 100));
+      totalAmount += lineTotal;
+
+      const prod = products.find((p) => p.id === it.productId);
+      if (prod) {
+        const prev = Number(prod.currentStock || 0);
+        const next = ErpTax.round2(prev + qty);
+        prodUpdates.push({ ...prod, currentStock: next, purchasePrice: price || prod.purchasePrice, updatedAt: now });
+        movRecords.push({
+          id: Utils.generateId('emov'),
+          productId: prod.id,
+          productName: prod.name,
+          type: 'purchase',
+          qtyChange: qty,
+          prevQty: prev,
+          newQty: next,
+          referenceId: pId,
+          reason: `Purchase ${purchaseNumber || pId}`,
+          notes: supplierName || '',
+          createdAt: now
+        });
+
+        if (it.batchNumber) {
+          batchRecords.push({
+            id: Utils.generateId('ebat'),
+            productId: prod.id,
+            batchNumber: it.batchNumber,
+            mfgDate: it.mfgDate || '',
+            expiryDate: it.expiryDate || '',
+            manufacturer: prod.manufacturer || '',
+            purchasePrice: price,
+            sellingPrice: prod.sellingPrice,
+            availableQty: qty,
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+      }
+    }
+
+    totalAmount = ErpTax.round2(totalAmount);
+    const paid = Math.min(totalAmount, ErpTax.round2(paidAmount));
+    const pending = ErpTax.round2(Math.max(0, totalAmount - paid));
+    const paymentStatus = pending <= 0 ? 'Paid' : (paid > 0 ? 'Partially Paid' : 'Credit');
+
+    const purchaseRec = {
+      id: pId,
+      purchaseNumber: purchaseNumber || `PUR-${String(purchases.length + 1).padStart(4, '0')}`,
+      supplierId: supplierId || '',
+      supplierName: supplierName || 'Supplier',
+      date: date || new Date().toISOString().slice(0, 10),
+      items,
+      totalAmount,
+      paidAmount: paid,
+      pendingBalance: pending,
+      paymentStatus,
+      paymentMethod,
+      notes,
+      createdAt: now
+    };
+
+    let supUpdate = null;
+    if (supplierId && pending > 0) {
+      const sup = suppliers.find((s) => s.id === supplierId);
+      if (sup) {
+        supUpdate = { ...sup, outstandingBalance: ErpTax.round2((sup.outstandingBalance || 0) + pending), updatedAt: now };
+      }
+    }
+
+    await DB.runTransaction([DB.STORES.ERP_PURCHASES, DB.STORES.ERP_PRODUCTS, DB.STORES.ERP_MOVEMENTS, DB.STORES.ERP_BATCHES, DB.STORES.ERP_SUPPLIERS], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_PURCHASES).put(purchaseRec);
+      const ps = tx.objectStore(DB.STORES.ERP_PRODUCTS);
+      prodUpdates.forEach((p) => ps.put(p));
+      const ms = tx.objectStore(DB.STORES.ERP_MOVEMENTS);
+      movRecords.forEach((m) => ms.put(m));
+      const bs = tx.objectStore(DB.STORES.ERP_BATCHES);
+      batchRecords.forEach((b) => bs.put(b));
+      if (supUpdate) tx.objectStore(DB.STORES.ERP_SUPPLIERS).put(supUpdate);
+    });
+
+    await reload();
+    return purchaseRec;
+  }
+
+  // ---- Stock Adjustment ----
+  async function adjustStock({ productId, deltaQty, type = 'adjustment', reason = 'Manual Adjustment', notes = '' }) {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) throw new Error('Product not found');
+    const prev = Number(prod.currentStock || 0);
+    const next = ErpTax.round2(prev + Number(deltaQty || 0));
+    if (next < 0 && !settings.allowNegativeStock) {
+      throw new Error(`Stock cannot go below 0 for "${prod.name}". Current: ${prev}`);
+    }
+    const now = Date.now();
+    const updated = { ...prod, currentStock: next, updatedAt: now };
+    const mov = {
+      id: Utils.generateId('emov'),
+      productId: prod.id,
+      productName: prod.name,
+      type,
+      qtyChange: Number(deltaQty || 0),
+      prevQty: prev,
+      newQty: next,
+      referenceId: prod.id,
+      reason,
+      notes,
+      createdAt: now
+    };
+    await DB.runTransaction([DB.STORES.ERP_PRODUCTS, DB.STORES.ERP_MOVEMENTS], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_PRODUCTS).put(updated);
+      tx.objectStore(DB.STORES.ERP_MOVEMENTS).put(mov);
+    });
+    await reload();
+    return updated;
+  }
+
+  // ---- Expenses ----
+  async function saveExpense(exp) {
+    const rec = {
+      id: exp.id || Utils.generateId('eexp'),
+      category: String(exp.category || 'General').trim(),
+      description: String(exp.description || '').trim(),
+      amount: ErpTax.round2(exp.amount),
+      date: exp.date || new Date().toISOString().slice(0, 10),
+      paymentMethod: exp.paymentMethod || 'Cash',
+      notes: String(exp.notes || '').trim(),
+      createdAt: exp.createdAt || Date.now()
+    };
+    if (rec.amount <= 0) throw new Error('Expense amount must be greater than 0');
+    await DB.put(DB.STORES.ERP_EXPENSES, rec);
+    await reload();
+    return rec;
+  }
+
+  async function deleteExpense(id) {
+    await DB.remove(DB.STORES.ERP_EXPENSES, id);
+    await reload();
+  }
+
+  // ---- Restaurant KOT Orders ----
+  async function saveKotOrder(kot) {
+    const rec = {
+      id: kot.id || Utils.generateId('ekot'),
+      kotNumber: kot.kotNumber || `KOT-${String(kots.length + 1).padStart(3, '0')}`,
+      tableNo: String(kot.tableNo || 'T1').trim(),
+      tokenNo: String(kot.tokenNo || '').trim(),
+      orderType: kot.orderType || 'Dine-In',
+      status: kot.status || 'Pending', // Pending | Preparing | Ready | Served | Billed
+      instructions: String(kot.instructions || '').trim(),
+      items: Array.isArray(kot.items) ? kot.items : [],
+      createdAt: kot.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    await DB.put(DB.STORES.ERP_KOTS, rec);
+    await reload();
+    return rec;
+  }
+
+  // ---- Service / Repair / Salon Jobs ----
+  async function saveServiceJob(job) {
+    const rec = {
+      id: job.id || Utils.generateId('ejob'),
+      jobNumber: job.jobNumber || `JOB-${String(jobs.length + 1).padStart(4, '0')}`,
+      customerId: job.customerId || '',
+      customerName: String(job.customerName || '').trim(),
+      customerMobile: String(job.customerMobile || '').trim(),
+      technician: String(job.technician || '').trim(),
+      complaint: String(job.complaint || '').trim(),
+      serviceDescription: String(job.serviceDescription || '').trim(),
+      labourHours: Number(job.labourHours) || 0,
+      serviceCharge: ErpTax.round2(job.serviceCharge),
+      warranty: String(job.warranty || '').trim(),
+      status: job.status || 'Open', // Open | In Progress | Completed | Billed
+      notes: String(job.notes || '').trim(),
+      createdAt: job.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    await DB.put(DB.STORES.ERP_JOBS, rec);
+    await reload();
+    return rec;
+  }
+
+  return {
+    BUSINESS_MODES,
+    SUPPORTED_UNITS,
+    DEFAULT_TAX_RATES,
+    DEFAULT_SETTINGS,
+    init,
+    reload,
+    getSettings,
+    saveSettings,
+    formatMoney,
+    generateNextInvoiceNumber,
+    getCategories: () => categories,
+    saveCategory,
+    deleteCategory,
+    getProducts: () => products,
+    saveProduct,
+    deleteProduct,
+    getCustomers: () => customers,
+    saveCustomer,
+    deleteCustomer,
+    getSuppliers: () => suppliers,
+    saveSupplier,
+    getInvoices: () => invoices,
+    getPayments: () => payments,
+    getPurchases: () => purchases,
+    getMovements: () => movements,
+    getBatches: () => batches,
+    saveBatch,
+    getExpenses: () => expenses,
+    saveExpense,
+    deleteExpense,
+    getKots: () => kots,
+    saveKotOrder,
+    getJobs: () => jobs,
+    saveServiceJob,
+    completeSale,
+    recordAdditionalPayment,
+    cancelInvoice,
+    completePurchase,
+    adjustStock
+  };
+})();

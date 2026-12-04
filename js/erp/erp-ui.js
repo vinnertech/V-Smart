@@ -1,0 +1,1080 @@
+/**
+ * V-SmartApp by VinnerTECH - Universal Multi-Business Billing, POS & Inventory ERP UI
+ */
+window.SPT = window.SPT || {};
+
+window.SPT.ErpUi = (() => {
+  'use strict';
+
+  const { Utils, ErpStore, ErpPos, ErpReports, ErpInvoicePrint, ErpCsv } = window.SPT;
+
+  let activeSection = 'dashboard';
+  let editingProductId = '';
+  let editingCustomerId = '';
+  let editingSupplierId = '';
+  let csvImportState = null;
+  let reportFilters = { fromDate: '', toDate: '', invoiceNo: '', customerId: '', mode: '', method: '', status: '' };
+
+  function getNavSections() {
+    const mode = ErpStore.getSettings().businessMode || 'retail';
+    const base = [
+      { id: 'dashboard', label: 'Overview', icon: 'bi-speedometer2' },
+      { id: 'pos', label: 'POS Billing', icon: 'bi-cart-check-fill' },
+      { id: 'new-sale', label: 'Create Invoice', icon: 'bi-file-earmark-plus' },
+      ...(mode === 'restaurant' ? [{ id: 'kots', label: 'KOT Orders', icon: 'bi-cup-hot' }] : []),
+      ...(mode === 'service' ? [{ id: 'jobs', label: 'Service Jobs', icon: 'bi-wrench-adjustable' }] : []),
+      { id: 'invoices', label: 'Invoice History', icon: 'bi-receipt-cutoff' },
+      { id: 'products', label: 'Products & Services', icon: 'bi-box-seam' },
+      { id: 'categories', label: 'Categories', icon: 'bi-tags' },
+      { id: 'inventory', label: 'Inventory', icon: 'bi-boxes' },
+      { id: 'customers', label: 'Customers', icon: 'bi-people' },
+      { id: 'suppliers', label: 'Suppliers', icon: 'bi-truck' },
+      { id: 'purchases', label: 'Purchases', icon: 'bi-bag-plus' },
+      { id: 'expenses', label: 'Expenses', icon: 'bi-wallet2' },
+      { id: 'khata', label: 'Credit / Khata', icon: 'bi-journal-check' },
+      { id: 'sales-reports', label: 'Sales Reports', icon: 'bi-bar-chart' },
+      { id: 'gst-reports', label: 'GST Reports', icon: 'bi-percent' },
+      { id: 'payment-reports', label: 'Payment Reports', icon: 'bi-credit-card' },
+      { id: 'settings', label: 'Business Settings', icon: 'bi-building-gear' },
+      { id: 'invoice-settings', label: 'Invoice Settings', icon: 'bi-sliders' },
+      { id: 'import-export', label: 'Import / Export', icon: 'bi-file-earmark-spreadsheet' }
+    ];
+    return base;
+  }
+
+  function renderErpView() {
+    const container = document.getElementById('view-billing-erp');
+    if (!container) return;
+
+    const sections = getNavSections();
+    if (!sections.some((s) => s.id === activeSection)) activeSection = 'dashboard';
+
+    container.innerHTML = `
+      <div class="spt-card p-2 mb-3">
+        <div class="d-flex flex-nowrap overflow-auto gap-1 pb-1" id="erpSubNav" style="scrollbar-width:thin;">
+          ${sections.map((s) => `
+            <button type="button" class="btn btn-sm flex-shrink-0 ${activeSection === s.id ? 'btn-primary' : 'btn-outline-secondary'} rounded-pill px-3" data-erp-sec="${s.id}">
+              <i class="bi ${s.icon} me-1"></i>${s.label}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div id="erpSectionBody"></div>
+    `;
+
+    container.querySelectorAll('[data-erp-sec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSection = btn.getAttribute('data-erp-sec');
+        renderErpView();
+      });
+    });
+
+    const body = container.querySelector('#erpSectionBody');
+    renderActiveSection(body);
+  }
+
+  function renderActiveSection(body) {
+    if (!body) return;
+    switch (activeSection) {
+      case 'dashboard':
+        body.innerHTML = ErpReports.renderDashboardHtml();
+        body.querySelectorAll('[data-erp-go]').forEach((b) => {
+          b.addEventListener('click', () => { activeSection = b.getAttribute('data-erp-go'); renderErpView(); });
+        });
+        break;
+      case 'pos':
+        ErpPos.renderPosScreen(body, { isPosQuick: true });
+        break;
+      case 'new-sale':
+        ErpPos.renderPosScreen(body, { isPosQuick: false });
+        break;
+      case 'kots': renderKotSection(body); break;
+      case 'jobs': renderJobsSection(body); break;
+      case 'invoices': renderInvoicesSection(body); break;
+      case 'products': renderProductsSection(body); break;
+      case 'categories': renderCategoriesSection(body); break;
+      case 'inventory': renderInventorySection(body); break;
+      case 'customers': renderCustomersSection(body); break;
+      case 'suppliers': renderSuppliersSection(body); break;
+      case 'purchases': renderPurchasesSection(body); break;
+      case 'expenses': renderExpensesSection(body); break;
+      case 'khata': renderKhataSection(body); break;
+      case 'sales-reports': renderSalesReportsSection(body); break;
+      case 'gst-reports': renderGstReportsSection(body); break;
+      case 'payment-reports': renderPaymentReportsSection(body); break;
+      case 'settings': renderBusinessSettingsSection(body); break;
+      case 'invoice-settings': renderInvoiceSettingsSection(body); break;
+      case 'import-export': renderImportExportSection(body); break;
+    }
+  }
+
+  // ---- INVOICE HISTORY ----
+  function renderInvoicesSection(body) {
+    const invs = ErpStore.getInvoices();
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h5 class="fw-bold mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Invoice History (${invs.length})</h5>
+          <input type="search" class="form-control form-control-sm" id="erpInvHistSearch" placeholder="Search invoice # or customer..." style="max-width:260px;">
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle small mb-0">
+            <thead class="table-light">
+              <tr><th>Invoice #</th><th>Date</th><th>Customer</th><th>Mode</th><th class="text-end">Total</th><th class="text-end">Pending</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="erpInvHistRows"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const draw = (q = '') => {
+      const list = q.trim()
+        ? invs.filter((i) => (`${i.invoiceNumber} ${i.customerSnapshot?.name || ''}`).toLowerCase().includes(q.toLowerCase().trim()))
+        : invs;
+      const tbody = body.querySelector('#erpInvHistRows');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No invoices found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((inv) => `
+        <tr class="${inv.status === 'cancelled' ? 'opacity-50' : ''}">
+          <td class="fw-bold">#${Utils.escapeHtml(inv.invoiceNumber)}</td>
+          <td>${Utils.escapeHtml(inv.date)}</td>
+          <td>${Utils.escapeHtml(inv.customerSnapshot?.name || 'Walk-in')}</td>
+          <td><span class="badge bg-secondary-subtle text-secondary">${Utils.escapeHtml(inv.businessMode)}</span></td>
+          <td class="text-end fw-semibold">${fmt(inv.grandTotal)}</td>
+          <td class="text-end ${inv.pendingBalance > 0 ? 'text-danger fw-bold' : ''}">${fmt(inv.pendingBalance)}</td>
+          <td><span class="badge ${inv.status === 'cancelled' ? 'bg-danger' : (inv.paymentStatus === 'Paid' ? 'bg-success' : 'bg-warning text-dark')}">${inv.status === 'cancelled' ? 'Cancelled' : inv.paymentStatus}</span></td>
+          <td>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-primary" data-inv-view="${inv.id}" title="Preview / Print / PDF / WA"><i class="bi bi-eye"></i></button>
+              ${inv.pendingBalance > 0 && inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-success" data-inv-pay="${inv.id}" title="Collect Payment"><i class="bi bi-cash"></i></button>` : ''}
+              ${inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-danger" data-inv-cancel="${inv.id}" title="Cancel / Reverse"><i class="bi bi-x-circle"></i></button>` : ''}
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('[data-inv-view]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const inv = invs.find((x) => x.id === b.getAttribute('data-inv-view'));
+          if (inv) ErpInvoicePrint.openInvoicePreviewModal(inv);
+        });
+      });
+      tbody.querySelectorAll('[data-inv-pay]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const inv = invs.find((x) => x.id === b.getAttribute('data-inv-pay'));
+          if (!inv) return;
+          const raw = window.prompt(`Collect payment for #${inv.invoiceNumber} (Pending: ${inv.pendingBalance}):`, String(inv.pendingBalance));
+          if (!raw) return;
+          const amt = Number(raw);
+          if (Number.isNaN(amt) || amt <= 0) return Utils.showToast('Invalid amount', 'error');
+          const method = window.prompt('Payment method (Cash / UPI / Card / Bank Transfer):', 'Cash') || 'Cash';
+          await ErpStore.recordAdditionalPayment({ invoiceId: inv.id, customerId: inv.customerId, amount: amt, method });
+          Utils.showToast('Payment recorded', 'success');
+          renderErpView();
+        });
+      });
+      tbody.querySelectorAll('[data-inv-cancel]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const id = b.getAttribute('data-inv-cancel');
+          const ok = await Utils.confirmDialog({ title: 'Cancel Invoice?', message: 'This will mark the invoice cancelled and reverse stock & customer balance.', confirmText: 'Cancel Invoice', confirmVariant: 'danger' });
+          if (!ok) return;
+          await ErpStore.cancelInvoice(id, 'User requested cancellation');
+          Utils.showToast('Invoice cancelled & stock reversed', 'info');
+          renderErpView();
+        });
+      });
+    };
+
+    draw('');
+    body.querySelector('#erpInvHistSearch')?.addEventListener('input', (e) => draw(e.target.value));
+  }
+
+  // ---- PRODUCTS & SERVICES (+ Pharmacy Batches) ----
+  function renderProductsSection(body) {
+    const prods = ErpStore.getProducts();
+    const cats = ErpStore.getCategories();
+    const s = ErpStore.getSettings();
+    const editing = prods.find((p) => p.id === editingProductId) || null;
+    const fmt = (n) => ErpStore.formatMoney(n);
+
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-5">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">${editing ? 'Edit Product / Service' : 'Add Product / Service'}</h6>
+            <div class="row g-2 small">
+              <div class="col-12"><label class="form-label mb-0 fw-semibold">Name *</label><input type="text" class="form-control form-control-sm" id="epName" value="${Utils.escapeHtml(editing?.name || '')}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">SKU / Code</label><input type="text" class="form-control form-control-sm" id="epSku" value="${Utils.escapeHtml(editing?.sku || '')}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">Barcode</label><input type="text" class="form-control form-control-sm" id="epBar" value="${Utils.escapeHtml(editing?.barcode || '')}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">HSN / SAC</label><input type="text" class="form-control form-control-sm" id="epHsn" value="${Utils.escapeHtml(editing?.hsnSac || '')}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">Category</label>
+                <input type="text" list="epCatList" class="form-control form-control-sm" id="epCat" value="${Utils.escapeHtml(editing?.category || 'General')}">
+                <datalist id="epCatList">${cats.map((c) => `<option value="${Utils.escapeHtml(c.name)}">`).join('')}</datalist>
+              </div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Unit</label>
+                <input type="text" list="epUnitList" class="form-control form-control-sm" id="epUnit" value="${Utils.escapeHtml(editing?.unit || 'pcs')}">
+                <datalist id="epUnitList">${ErpStore.SUPPORTED_UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
+              </div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Tax %</label><input type="number" step="any" class="form-control form-control-sm" id="epTax" value="${editing ? editing.taxRate : 18}"></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Purchase Price</label><input type="number" step="any" class="form-control form-control-sm" id="epPur" value="${editing ? editing.purchasePrice : 0}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">Selling Price *</label><input type="number" step="any" class="form-control form-control-sm" id="epSel" value="${editing ? editing.sellingPrice : 0}"></div>
+              <div class="col-6"><label class="form-label mb-0 fw-semibold">Wholesale Price</label><input type="number" step="any" class="form-control form-control-sm" id="epWho" value="${editing ? editing.wholesalePrice : 0}"></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Opening Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epOpen" value="${editing ? editing.openingStock : 0}" ${editing ? 'disabled' : ''}></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Min Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epMin" value="${editing ? editing.minStock : 5}"></div>
+              <div class="col-4 d-flex align-items-end">
+                <div class="form-check form-switch mb-1">
+                  <input class="form-check-input" type="checkbox" id="epTrack" ${(editing ? editing.trackStock : s.trackStockDefault) ? 'checked' : ''}>
+                  <label class="form-check-label">Track Stock</label>
+                </div>
+              </div>
+              <div class="col-12"><label class="form-label mb-0 fw-semibold">Description</label><input type="text" class="form-control form-control-sm" id="epDesc" value="${Utils.escapeHtml(editing?.description || '')}"></div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="button" class="btn btn-primary btn-sm flex-fill" id="epSaveBtn">${editing ? 'Update Product' : 'Add Product'}</button>
+              ${editing ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="epCancelEditBtn">Cancel</button>' : ''}
+            </div>
+          </div>
+
+          ${s.businessMode === 'pharmacy' ? `
+            <div class="spt-card p-3 mt-3">
+              <h6 class="fw-bold mb-2"><i class="bi bi-capsule text-success me-1"></i>Add Medicine Batch</h6>
+              <div class="row g-2 small">
+                <div class="col-12"><select class="form-select form-select-sm" id="ebProd">${prods.map((p) => `<option value="${p.id}">${Utils.escapeHtml(p.name)}</option>`).join('')}</select></div>
+                <div class="col-6"><input type="text" class="form-control form-control-sm" id="ebNo" placeholder="Batch No *"></div>
+                <div class="col-6"><input type="date" class="form-control form-control-sm" id="ebExp" title="Expiry Date"></div>
+                <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="ebQty" placeholder="Qty"></div>
+                <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="ebSp" placeholder="Selling Price"></div>
+              </div>
+              <button type="button" class="btn btn-success btn-sm mt-2 w-100" id="ebSaveBtn">Save Batch</button>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="col-12 col-lg-7">
+          <div class="spt-card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h6 class="fw-bold mb-0">Catalog (${prods.length})</h6>
+              <input type="search" class="form-control form-control-sm" id="epSearch" placeholder="Search name, SKU, barcode..." style="max-width:220px;">
+            </div>
+            <div class="table-responsive" style="max-height:520px;overflow-y:auto;">
+              <table class="table table-sm table-hover align-middle small mb-0">
+                <thead class="table-light sticky-top"><tr><th>Product</th><th>SKU</th><th class="text-end">Price</th><th class="text-end">Tax</th><th class="text-end">Stock</th><th>Actions</th></tr></thead>
+                <tbody id="epRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const draw = (q = '') => {
+      const filtered = q.trim()
+        ? prods.filter((p) => (`${p.name} ${p.sku} ${p.barcode} ${p.category}`).toLowerCase().includes(q.toLowerCase().trim()))
+        : prods;
+      const tbody = body.querySelector('#epRows');
+      tbody.innerHTML = filtered.length === 0
+        ? '<tr><td colspan="6" class="text-center text-muted py-4">No products added yet.</td></tr>'
+        : filtered.map((p) => `
+          <tr class="${p.active === false ? 'opacity-50' : ''}">
+            <td><div class="fw-semibold">${Utils.escapeHtml(p.name)}</div><div class="text-muted" style="font-size:0.72rem;">${Utils.escapeHtml(p.category)} • ${Utils.escapeHtml(p.unit)}</div></td>
+            <td>${Utils.escapeHtml(p.sku)}</td>
+            <td class="text-end fw-semibold">${fmt(p.sellingPrice)}</td>
+            <td class="text-end">${p.taxRate}%</td>
+            <td class="text-end">${p.trackStock ? `${p.currentStock}` : '<span class="text-muted">N/A</span>'}</td>
+            <td>
+              <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-primary" data-ep-edit="${p.id}" title="Edit"><i class="bi bi-pencil"></i></button>
+                <button type="button" class="btn btn-outline-secondary" data-ep-dup="${p.id}" title="Duplicate"><i class="bi bi-copy"></i></button>
+                <button type="button" class="btn btn-outline-danger" data-ep-del="${p.id}" title="Delete / Archive"><i class="bi bi-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+
+      tbody.querySelectorAll('[data-ep-edit]').forEach((b) => b.addEventListener('click', () => { editingProductId = b.getAttribute('data-ep-edit'); renderErpView(); }));
+      tbody.querySelectorAll('[data-ep-dup]').forEach((b) => b.addEventListener('click', async () => {
+        const src = prods.find((x) => x.id === b.getAttribute('data-ep-dup'));
+        if (!src) return;
+        await ErpStore.saveProduct({ ...src, id: undefined, name: `${src.name} (Copy)`, sku: `${src.sku}-COPY` });
+        Utils.showToast('Product duplicated', 'success');
+        renderErpView();
+      }));
+      tbody.querySelectorAll('[data-ep-del]').forEach((b) => b.addEventListener('click', async () => {
+        const res = await ErpStore.deleteProduct(b.getAttribute('data-ep-del'));
+        Utils.showToast(res.archived ? 'Product archived (used in invoices)' : 'Product deleted', 'info');
+        editingProductId = '';
+        renderErpView();
+      }));
+    };
+
+    draw('');
+    body.querySelector('#epSearch')?.addEventListener('input', (e) => draw(e.target.value));
+    body.querySelector('#epCancelEditBtn')?.addEventListener('click', () => { editingProductId = ''; renderErpView(); });
+    body.querySelector('#epSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveProduct({
+          ...(editing || {}),
+          name: body.querySelector('#epName').value,
+          sku: body.querySelector('#epSku').value,
+          barcode: body.querySelector('#epBar').value,
+          hsnSac: body.querySelector('#epHsn').value,
+          category: body.querySelector('#epCat').value,
+          unit: body.querySelector('#epUnit').value,
+          taxRate: Number(body.querySelector('#epTax').value),
+          purchasePrice: Number(body.querySelector('#epPur').value),
+          sellingPrice: Number(body.querySelector('#epSel').value),
+          wholesalePrice: Number(body.querySelector('#epWho').value),
+          openingStock: Number(body.querySelector('#epOpen').value),
+          minStock: Number(body.querySelector('#epMin').value),
+          trackStock: body.querySelector('#epTrack').checked,
+          description: body.querySelector('#epDesc').value
+        });
+        editingProductId = '';
+        Utils.showToast('Product saved', 'success');
+        renderErpView();
+      } catch (err) {
+        Utils.showToast(err.message, 'error');
+      }
+    });
+
+    body.querySelector('#ebSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveBatch({
+          productId: body.querySelector('#ebProd').value,
+          batchNumber: body.querySelector('#ebNo').value,
+          expiryDate: body.querySelector('#ebExp').value,
+          availableQty: Number(body.querySelector('#ebQty').value),
+          sellingPrice: Number(body.querySelector('#ebSp').value)
+        });
+        Utils.showToast('Medicine batch saved', 'success');
+        renderErpView();
+      } catch (err) {
+        Utils.showToast(err.message, 'error');
+      }
+    });
+  }
+
+  // ---- CATEGORIES ----
+  function renderCategoriesSection(body) {
+    const cats = ErpStore.getCategories();
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <h6 class="fw-bold mb-2">Product &amp; Service Categories</h6>
+        <div class="input-group input-group-sm mb-3" style="max-width:420px;">
+          <input type="text" class="form-control" id="ecNewName" placeholder="New category name...">
+          <button type="button" class="btn btn-primary" id="ecAddBtn">Add Category</button>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          ${cats.length === 0 ? '<span class="small text-muted">No custom categories yet.</span>' : cats.map((c) => `
+            <span class="badge bg-body-secondary text-body p-2 d-inline-flex align-items-center gap-2">
+              ${Utils.escapeHtml(c.name)}
+              <button type="button" class="btn-close btn-close-sm" style="font-size:0.6rem;" data-ec-del="${c.id}"></button>
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    body.querySelector('#ecAddBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveCategory({ name: body.querySelector('#ecNewName').value });
+        Utils.showToast('Category added', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+    body.querySelectorAll('[data-ec-del]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        await ErpStore.deleteCategory(b.getAttribute('data-ec-del'));
+        renderErpView();
+      });
+    });
+  }
+
+  // ---- INVENTORY MANAGEMENT ----
+  function renderInventorySection(body) {
+    const prods = ErpStore.getProducts().filter((p) => p.trackStock);
+    const movs = ErpStore.getMovements().slice(0, 50);
+    const bats = ErpStore.getBatches();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const fmt = (n) => ErpStore.formatMoney(n);
+    const valuation = prods.reduce((s, p) => s + (Number(p.currentStock || 0) * Number(p.purchasePrice || p.sellingPrice || 0)), 0);
+
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-5">
+          <div class="spt-card p-3 mb-3">
+            <h6 class="fw-bold mb-1">Inventory Valuation</h6>
+            <div class="fs-4 fw-bold text-primary mb-2">${fmt(valuation)}</div>
+            <h6 class="fw-bold mt-3 mb-2">Stock Adjustment</h6>
+            <div class="row g-2 small">
+              <div class="col-12"><select class="form-select form-select-sm" id="adjProd">${prods.map((p) => `<option value="${p.id}">${Utils.escapeHtml(p.name)} (Cur: ${p.currentStock})</option>`).join('')}</select></div>
+              <div class="col-6"><select class="form-select form-select-sm" id="adjType"><option value="adjustment">Stock Add (+)</option><option value="damaged">Damaged / Loss (-)</option><option value="deduction">Manual Deduct (-)</option></select></div>
+              <div class="col-6"><input type="number" step="any" min="0.01" class="form-control form-control-sm" id="adjQty" placeholder="Quantity"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="adjReason" placeholder="Reason / Notes"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-2 w-100" id="adjSaveBtn">Apply Stock Adjustment</button>
+          </div>
+
+          ${bats.length > 0 ? `
+            <div class="spt-card p-3">
+              <h6 class="fw-bold mb-2"><i class="bi bi-calendar-x text-danger me-1"></i>Batch &amp; Expiry Status</h6>
+              <div class="table-responsive" style="max-height:220px;overflow-y:auto;">
+                <table class="table table-sm small mb-0">
+                  <thead><tr><th>Batch</th><th>Expiry</th><th class="text-end">Qty</th></tr></thead>
+                  <tbody>${bats.map((b) => {
+                    const exp = b.expiryDate && b.expiryDate < todayStr;
+                    return `<tr class="${exp ? 'table-danger' : ''}"><td>${Utils.escapeHtml(b.batchNumber)}</td><td>${Utils.escapeHtml(b.expiryDate || '-')} ${exp ? '<span class="badge bg-danger">Expired</span>' : ''}</td><td class="text-end">${b.availableQty}</td></tr>`;
+                  }).join('')}</tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="col-12 col-lg-7">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Recent Stock Movement History (${movs.length})</h6>
+            <div class="table-responsive" style="max-height:420px;overflow-y:auto;">
+              <table class="table table-sm table-bordered small mb-0">
+                <thead class="table-light sticky-top"><tr><th>Product</th><th>Type</th><th class="text-end">Change</th><th class="text-end">New Qty</th><th>Reason</th></tr></thead>
+                <tbody>${movs.length === 0 ? '<tr><td colspan="5" class="text-center text-muted py-3">No stock movements yet.</td></tr>' : movs.map((m) => `
+                  <tr>
+                    <td>${Utils.escapeHtml(m.productName)}</td>
+                    <td><span class="badge bg-secondary-subtle text-secondary">${Utils.escapeHtml(m.type)}</span></td>
+                    <td class="text-end fw-bold ${m.qtyChange >= 0 ? 'text-success' : 'text-danger'}">${m.qtyChange >= 0 ? '+' : ''}${m.qtyChange}</td>
+                    <td class="text-end">${m.newQty}</td>
+                    <td>${Utils.escapeHtml(m.reason || m.notes || '-')}</td>
+                  </tr>
+                `).join('')}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#adjSaveBtn')?.addEventListener('click', async () => {
+      try {
+        const pid = body.querySelector('#adjProd').value;
+        const type = body.querySelector('#adjType').value;
+        const qty = Number(body.querySelector('#adjQty').value);
+        if (!pid || Number.isNaN(qty) || qty <= 0) return Utils.showToast('Enter valid quantity', 'error');
+        const delta = type === 'adjustment' ? qty : -qty;
+        await ErpStore.adjustStock({ productId: pid, deltaQty: delta, type, reason: body.querySelector('#adjReason').value || type });
+        Utils.showToast('Stock updated & movement logged', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+  }
+
+  // ---- CUSTOMERS ----
+  function renderCustomersSection(body) {
+    const custs = ErpStore.getCustomers();
+    const editing = custs.find((c) => c.id === editingCustomerId) || null;
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">${editing ? 'Edit Customer' : 'Add Customer'}</h6>
+            <div class="row g-2 small">
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="ecName" placeholder="Customer Name *" value="${Utils.escapeHtml(editing?.name || '')}"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="ecMob" placeholder="Mobile" value="${Utils.escapeHtml(editing?.mobile || '')}"></div>
+              <div class="col-6"><input type="email" class="form-control form-control-sm" id="ecEmail" placeholder="Email" value="${Utils.escapeHtml(editing?.email || '')}"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="ecState" placeholder="State" value="${Utils.escapeHtml(editing?.state || ErpStore.getSettings().state || '')}"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="ecGstin" placeholder="GSTIN" value="${Utils.escapeHtml(editing?.gstin || '')}"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="ecAddr" placeholder="Billing Address" value="${Utils.escapeHtml(editing?.billingAddress || '')}"></div>
+              <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="ecOpen" placeholder="Opening Bal" value="${editing ? editing.openingBalance : 0}" ${editing ? 'disabled' : ''}></div>
+              <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="ecLim" placeholder="Credit Limit" value="${editing ? editing.creditLimit : 0}"></div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="button" class="btn btn-primary btn-sm flex-fill" id="ecSaveBtn">${editing ? 'Update' : 'Add Customer'}</button>
+              ${editing ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="ecCancelBtn">Cancel</button>' : ''}
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-lg-8">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Customer Directory (${custs.length})</h6>
+            <div class="table-responsive">
+              <table class="table table-sm table-hover small mb-0">
+                <thead class="table-light"><tr><th>Name</th><th>Mobile</th><th class="text-end">Outstanding</th><th>Actions</th></tr></thead>
+                <tbody>${custs.length === 0 ? '<tr><td colspan="4" class="text-center text-muted py-3">No customers added yet.</td></tr>' : custs.map((c) => `
+                  <tr class="${c.active === false ? 'opacity-50' : ''}">
+                    <td class="fw-semibold">${Utils.escapeHtml(c.name)}</td>
+                    <td>${Utils.escapeHtml(c.mobile || '-')}</td>
+                    <td class="text-end ${c.outstandingBalance > 0 ? 'text-danger fw-bold' : ''}">${fmt(c.outstandingBalance)}</td>
+                    <td>
+                      <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary" data-ec-edit="${c.id}"><i class="bi bi-pencil"></i></button>
+                        <button type="button" class="btn btn-outline-danger" data-ec-del="${c.id}"><i class="bi bi-trash"></i></button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#ecCancelBtn')?.addEventListener('click', () => { editingCustomerId = ''; renderErpView(); });
+    body.querySelector('#ecSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveCustomer({
+          ...(editing || {}),
+          name: body.querySelector('#ecName').value,
+          mobile: body.querySelector('#ecMob').value,
+          email: body.querySelector('#ecEmail').value,
+          state: body.querySelector('#ecState').value,
+          gstin: body.querySelector('#ecGstin').value,
+          billingAddress: body.querySelector('#ecAddr').value,
+          openingBalance: Number(body.querySelector('#ecOpen').value),
+          creditLimit: Number(body.querySelector('#ecLim').value)
+        });
+        editingCustomerId = '';
+        Utils.showToast('Customer saved', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+    body.querySelectorAll('[data-ec-edit]').forEach((b) => b.addEventListener('click', () => { editingCustomerId = b.getAttribute('data-ec-edit'); renderErpView(); }));
+    body.querySelectorAll('[data-ec-del]').forEach((b) => b.addEventListener('click', async () => {
+      const r = await ErpStore.deleteCustomer(b.getAttribute('data-ec-del'));
+      Utils.showToast(r.archived ? 'Customer archived (has financial history)' : 'Customer deleted', 'info');
+      renderErpView();
+    }));
+  }
+
+  // ---- SUPPLIERS ----
+  function renderSuppliersSection(body) {
+    const sups = ErpStore.getSuppliers();
+    const editing = sups.find((s) => s.id === editingSupplierId) || null;
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">${editing ? 'Edit Supplier' : 'Add Supplier'}</h6>
+            <div class="row g-2 small">
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="esName" placeholder="Supplier Name *" value="${Utils.escapeHtml(editing?.name || '')}"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="esMob" placeholder="Contact" value="${Utils.escapeHtml(editing?.mobile || '')}"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="esGstin" placeholder="GSTIN" value="${Utils.escapeHtml(editing?.gstin || '')}"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="esAddr" placeholder="Address" value="${Utils.escapeHtml(editing?.address || '')}"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-3 w-100" id="esSaveBtn">${editing ? 'Update' : 'Add Supplier'}</button>
+          </div>
+        </div>
+        <div class="col-12 col-lg-8">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Suppliers (${sups.length})</h6>
+            <table class="table table-sm small mb-0">
+              <thead class="table-light"><tr><th>Supplier</th><th>Mobile</th><th class="text-end">Payable</th><th></th></tr></thead>
+              <tbody>${sups.length === 0 ? '<tr><td colspan="4" class="text-center text-muted py-3">No suppliers yet.</td></tr>' : sups.map((s) => `
+                <tr><td>${Utils.escapeHtml(s.name)}</td><td>${Utils.escapeHtml(s.mobile || '-')}</td><td class="text-end">${fmt(s.outstandingBalance)}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-primary" data-es-edit="${s.id}"><i class="bi bi-pencil"></i></button></td></tr>
+              `).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#esSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveSupplier({ ...(editing || {}), name: body.querySelector('#esName').value, mobile: body.querySelector('#esMob').value, gstin: body.querySelector('#esGstin').value, address: body.querySelector('#esAddr').value });
+        editingSupplierId = '';
+        Utils.showToast('Supplier saved', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+    body.querySelectorAll('[data-es-edit]').forEach((b) => b.addEventListener('click', () => { editingSupplierId = b.getAttribute('data-es-edit'); renderErpView(); }));
+  }
+
+  // ---- PURCHASES ----
+  function renderPurchasesSection(body) {
+    const prods = ErpStore.getProducts();
+    const sups = ErpStore.getSuppliers();
+    const purs = ErpStore.getPurchases();
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-5">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Record Purchase Entry</h6>
+            <div class="row g-2 small">
+              <div class="col-6"><select class="form-select form-select-sm" id="purSup"><option value="">Direct Supplier</option>${sups.map((s) => `<option value="${s.id}">${Utils.escapeHtml(s.name)}</option>`).join('')}</select></div>
+              <div class="col-6"><input type="date" class="form-control form-control-sm" id="purDate" value="${new Date().toISOString().slice(0, 10)}"></div>
+              <div class="col-12"><select class="form-select form-select-sm" id="purProd">${prods.map((p) => `<option value="${p.id}">${Utils.escapeHtml(p.name)}</option>`).join('')}</select></div>
+              <div class="col-4"><input type="number" step="any" class="form-control form-control-sm" id="purQty" placeholder="Qty" value="10"></div>
+              <div class="col-4"><input type="number" step="any" class="form-control form-control-sm" id="purPrice" placeholder="Cost/Unit" value="100"></div>
+              <div class="col-4"><input type="number" step="any" class="form-control form-control-sm" id="purTax" placeholder="Tax %" value="18"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="purBatch" placeholder="Batch No (Opt)"></div>
+              <div class="col-6"><input type="date" class="form-control form-control-sm" id="purExp" title="Expiry Date"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-3 w-100" id="purSaveBtn">Complete Purchase &amp; Add Stock</button>
+          </div>
+        </div>
+        <div class="col-12 col-lg-7">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Purchase History (${purs.length})</h6>
+            <table class="table table-sm small mb-0">
+              <thead class="table-light"><tr><th>Purchase #</th><th>Date</th><th>Supplier</th><th class="text-end">Total</th><th>Status</th></tr></thead>
+              <tbody>${purs.length === 0 ? '<tr><td colspan="5" class="text-center text-muted py-3">No purchases recorded.</td></tr>' : purs.map((p) => `
+                <tr><td class="fw-bold">${Utils.escapeHtml(p.purchaseNumber)}</td><td>${p.date}</td><td>${Utils.escapeHtml(p.supplierName)}</td><td class="text-end">${fmt(p.totalAmount)}</td><td><span class="badge bg-success">${p.paymentStatus}</span></td></tr>
+              `).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#purSaveBtn')?.addEventListener('click', async () => {
+      try {
+        const pid = body.querySelector('#purProd').value;
+        if (!pid) return Utils.showToast('Add a product first', 'warning');
+        const qty = Number(body.querySelector('#purQty').value);
+        const price = Number(body.querySelector('#purPrice').value);
+        const taxRate = Number(body.querySelector('#purTax').value) || 0;
+        const supId = body.querySelector('#purSup').value;
+        const sup = sups.find((s) => s.id === supId);
+        const total = qty * price * (1 + taxRate / 100);
+        await ErpStore.completePurchase({
+          supplierId: supId,
+          supplierName: sup?.name || 'Direct Supplier',
+          date: body.querySelector('#purDate').value,
+          items: [{ productId: pid, qty, purchasePrice: price, taxRate, batchNumber: body.querySelector('#purBatch').value, expiryDate: body.querySelector('#purExp').value }],
+          paidAmount: total
+        });
+        Utils.showToast('Purchase saved & stock updated', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+  }
+
+  // ---- EXPENSES ----
+  function renderExpensesSection(body) {
+    const exps = ErpStore.getExpenses();
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Add Business Expense</h6>
+            <div class="row g-2 small">
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="exCat" value="Rent / Utilities" placeholder="Category"></div>
+              <div class="col-6"><input type="date" class="form-control form-control-sm" id="exDate" value="${new Date().toISOString().slice(0, 10)}"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="exDesc" placeholder="Description *"></div>
+              <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="exAmt" placeholder="Amount *"></div>
+              <div class="col-6"><select class="form-select form-select-sm" id="exMethod"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option></select></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-3 w-100" id="exSaveBtn">Save Expense</button>
+          </div>
+        </div>
+        <div class="col-12 col-lg-8">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Expenses (${exps.length})</h6>
+            <table class="table table-sm small mb-0">
+              <thead class="table-light"><tr><th>Date</th><th>Category</th><th>Description</th><th class="text-end">Amount</th><th></th></tr></thead>
+              <tbody>${exps.length === 0 ? '<tr><td colspan="5" class="text-center text-muted py-3">No expenses recorded.</td></tr>' : exps.map((e) => `
+                <tr><td>${e.date}</td><td>${Utils.escapeHtml(e.category)}</td><td>${Utils.escapeHtml(e.description)}</td><td class="text-end fw-semibold">${fmt(e.amount)}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger" data-ex-del="${e.id}"><i class="bi bi-trash"></i></button></td></tr>
+              `).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#exSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await ErpStore.saveExpense({
+          category: body.querySelector('#exCat').value,
+          date: body.querySelector('#exDate').value,
+          description: body.querySelector('#exDesc').value,
+          amount: Number(body.querySelector('#exAmt').value),
+          paymentMethod: body.querySelector('#exMethod').value
+        });
+        Utils.showToast('Expense recorded', 'success');
+        renderErpView();
+      } catch (err) { Utils.showToast(err.message, 'error'); }
+    });
+    body.querySelectorAll('[data-ex-del]').forEach((b) => b.addEventListener('click', async () => {
+      await ErpStore.deleteExpense(b.getAttribute('data-ex-del'));
+      renderErpView();
+    }));
+  }
+
+  // ---- KHATA / CREDIT ----
+  function renderKhataSection(body) {
+    const custs = ErpStore.getCustomers().filter((c) => (c.outstandingBalance || 0) > 0);
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <h5 class="fw-bold mb-2"><i class="bi bi-journal-check text-danger me-2"></i>Credit / Udhaar / Khata Ledger</h5>
+        <table class="table table-sm align-middle small mb-0">
+          <thead class="table-light"><tr><th>Customer</th><th>Mobile</th><th class="text-end">Outstanding</th><th>Action</th></tr></thead>
+          <tbody>${custs.length === 0 ? '<tr><td colspan="4" class="text-center text-success py-4">Zero pending customer credit!</td></tr>' : custs.map((c) => `
+            <tr>
+              <td class="fw-semibold">${Utils.escapeHtml(c.name)}</td>
+              <td>${Utils.escapeHtml(c.mobile || '-')}</td>
+              <td class="text-end text-danger fw-bold">${fmt(c.outstandingBalance)}</td>
+              <td><button type="button" class="btn btn-sm btn-success" data-kh-pay="${c.id}">Collect Payment</button></td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      </div>
+    `;
+    body.querySelectorAll('[data-kh-pay]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const c = custs.find((x) => x.id === b.getAttribute('data-kh-pay'));
+        if (!c) return;
+        const amt = Number(window.prompt(`Collect payment from ${c.name} (Due: ${c.outstandingBalance}):`, String(c.outstandingBalance)));
+        if (Number.isNaN(amt) || amt <= 0) return;
+        await ErpStore.recordAdditionalPayment({ customerId: c.id, amount: amt, method: 'Cash' });
+        Utils.showToast('Credit payment collected', 'success');
+        renderErpView();
+      });
+    });
+  }
+
+  // ---- KOT & SERVICE JOBS ----
+  function renderKotSection(body) {
+    const kots = ErpStore.getKots();
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <h5 class="fw-bold mb-3"><i class="bi bi-cup-hot text-warning me-2"></i>Restaurant KOT Orders</h5>
+        <div class="row g-2">
+          ${kots.length === 0 ? '<div class="col-12 text-muted small">No KOTs yet. Create one from POS Billing.</div>' : kots.map((k) => `
+            <div class="col-12 col-md-6 col-lg-4">
+              <div class="p-3 rounded-3 border bg-body-tertiary">
+                <div class="d-flex justify-content-between fw-bold"><span>${Utils.escapeHtml(k.kotNumber)} (Table ${Utils.escapeHtml(k.tableNo)})</span><span class="badge bg-primary">${Utils.escapeHtml(k.status)}</span></div>
+                <div class="small text-muted mb-2">${Utils.escapeHtml(k.orderType)} ${k.tokenNo ? `• Token #${k.tokenNo}` : ''}</div>
+                <ul class="small ps-3 mb-2">${(k.items || []).map((i) => `<li>${Utils.escapeHtml(i.name)} × ${i.qty}</li>`).join('')}</ul>
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" data-kot-print="${k.id}">Print KOT</button>
+                  <button type="button" class="btn btn-sm btn-success" data-kot-bill="${k.id}">Convert to Bill</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    body.querySelectorAll('[data-kot-print]').forEach((b) => b.addEventListener('click', () => {
+      const k = kots.find((x) => x.id === b.getAttribute('data-kot-print'));
+      if (k) ErpInvoicePrint.printKotTicket(k);
+    }));
+    body.querySelectorAll('[data-kot-bill]').forEach((b) => b.addEventListener('click', () => {
+      const k = kots.find((x) => x.id === b.getAttribute('data-kot-bill'));
+      if (k) { ErpPos.loadKotIntoPos(k); activeSection = 'pos'; renderErpView(); }
+    }));
+  }
+
+  function renderJobsSection(body) {
+    const jobs = ErpStore.getJobs();
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">New Service / Repair Job Card</h6>
+            <div class="row g-2 small">
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="jbCust" placeholder="Customer Name *"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="jbTech" placeholder="Technician"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="jbWar" placeholder="Warranty"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="jbDesc" placeholder="Service Description *"></div>
+              <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="jbHrs" value="1" placeholder="Hours"></div>
+              <div class="col-6"><input type="number" step="any" class="form-control form-control-sm" id="jbFee" value="500" placeholder="Rate/Hr"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-3 w-100" id="jbSaveBtn">Save Job Card</button>
+          </div>
+        </div>
+        <div class="col-12 col-lg-8">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Service Jobs (${jobs.length})</h6>
+            <div class="d-flex flex-column gap-2">
+              ${jobs.length === 0 ? '<div class="small text-muted">No service jobs yet.</div>' : jobs.map((j) => `
+                <div class="p-2 rounded-3 border d-flex justify-content-between align-items-center">
+                  <div class="small"><strong>${Utils.escapeHtml(j.jobNumber)}</strong> — ${Utils.escapeHtml(j.customerName)} (${Utils.escapeHtml(j.serviceDescription)})</div>
+                  <button type="button" class="btn btn-sm btn-success" data-jb-bill="${j.id}">Bill Job</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#jbSaveBtn')?.addEventListener('click', async () => {
+      await ErpStore.saveServiceJob({
+        customerName: body.querySelector('#jbCust').value || 'Customer',
+        technician: body.querySelector('#jbTech').value,
+        warranty: body.querySelector('#jbWar').value,
+        serviceDescription: body.querySelector('#jbDesc').value || 'Service Charge',
+        labourHours: Number(body.querySelector('#jbHrs').value) || 1,
+        serviceCharge: Number(body.querySelector('#jbFee').value) || 0
+      });
+      Utils.showToast('Job card saved', 'success');
+      renderErpView();
+    });
+    body.querySelectorAll('[data-jb-bill]').forEach((b) => b.addEventListener('click', () => {
+      const j = jobs.find((x) => x.id === b.getAttribute('data-jb-bill'));
+      if (j) { ErpPos.loadJobIntoPos(j); activeSection = 'pos'; renderErpView(); }
+    }));
+  }
+
+  // ---- REPORTS ----
+  function renderSalesReportsSection(body) {
+    const invs = ErpReports.filterInvoices(reportFilters);
+    const fmt = (n) => ErpStore.formatMoney(n);
+    const totSales = invs.reduce((s, i) => s + i.grandTotal, 0);
+    const totGst = invs.reduce((s, i) => s + i.taxTotal, 0);
+    const totColl = invs.reduce((s, i) => s + i.amountReceived, 0);
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h5 class="fw-bold mb-0">Sales Reports (${invs.length} Invoices)</h5>
+          <button type="button" class="btn btn-sm btn-outline-success" id="srCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+        </div>
+        <div class="row g-2 mb-3 small">
+          <div class="col-6 col-md-3"><input type="date" class="form-control form-control-sm" id="srFrom" value="${reportFilters.fromDate}"></div>
+          <div class="col-6 col-md-3"><input type="date" class="form-control form-control-sm" id="srTo" value="${reportFilters.toDate}"></div>
+          <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="srStatus"><option value="">All Status</option><option ${reportFilters.status === 'Paid' ? 'selected' : ''}>Paid</option><option ${reportFilters.status === 'Partially Paid' ? 'selected' : ''}>Partially Paid</option><option ${reportFilters.status === 'Credit' ? 'selected' : ''}>Credit</option></select></div>
+          <div class="col-6 col-md-3"><button type="button" class="btn btn-sm btn-primary w-100" id="srApplyBtn">Apply Filter</button></div>
+        </div>
+        <div class="d-flex flex-wrap gap-3 mb-3 small">
+          <span>Sales: <strong>${fmt(totSales)}</strong></span>
+          <span>GST: <strong>${fmt(totGst)}</strong></span>
+          <span>Collected: <strong class="text-success">${fmt(totColl)}</strong></span>
+        </div>
+        <div class="table-responsive"><table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Invoice #</th><th>Date</th><th>Customer</th><th class="text-end">Total</th><th>Status</th></tr></thead>
+          <tbody>${invs.map((i) => `<tr><td>#${i.invoiceNumber}</td><td>${i.date}</td><td>${Utils.escapeHtml(i.customerSnapshot?.name || '')}</td><td class="text-end">${fmt(i.grandTotal)}</td><td>${i.paymentStatus}</td></tr>`).join('')}</tbody>
+        </table></div>
+      </div>
+    `;
+    body.querySelector('#srApplyBtn')?.addEventListener('click', () => {
+      reportFilters.fromDate = body.querySelector('#srFrom').value;
+      reportFilters.toDate = body.querySelector('#srTo').value;
+      reportFilters.status = body.querySelector('#srStatus').value;
+      renderErpView();
+    });
+    body.querySelector('#srCsvBtn')?.addEventListener('click', () => ErpReports.exportSalesCsv(invs));
+  }
+
+  function renderGstReportsSection(body) {
+    const invs = ErpReports.filterInvoices(reportFilters);
+    const gst = ErpReports.buildGstSummary(invs);
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h5 class="fw-bold mb-0">GST Reports &amp; Tax Summary</h5>
+          <button type="button" class="btn btn-sm btn-outline-success" id="grCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Export GSTR-1-Oriented CSV</button>
+        </div>
+        <h6 class="fw-bold small">By Tax Rate</h6>
+        <table class="table table-sm table-bordered small mb-3"><thead class="table-light"><tr><th>Rate</th><th class="text-end">Taxable</th><th class="text-end">CGST</th><th class="text-end">SGST</th><th class="text-end">IGST</th><th class="text-end">Total Tax</th></tr></thead>
+          <tbody>${gst.byRate.map((r) => `<tr><td>${r.rate}</td><td class="text-end">${fmt(r.taxable)}</td><td class="text-end">${fmt(r.cgst)}</td><td class="text-end">${fmt(r.sgst)}</td><td class="text-end">${fmt(r.igst)}</td><td class="text-end fw-bold">${fmt(r.tax)}</td></tr>`).join('')}</tbody>
+        </table>
+        <h6 class="fw-bold small">By HSN / SAC</h6>
+        <table class="table table-sm table-bordered small mb-0"><thead class="table-light"><tr><th>HSN/SAC</th><th class="text-end">Qty</th><th class="text-end">Taxable</th><th class="text-end">Total Tax</th></tr></thead>
+          <tbody>${gst.byHsn.map((h) => `<tr><td>${Utils.escapeHtml(h.hsn)}</td><td class="text-end">${h.qty}</td><td class="text-end">${fmt(h.taxable)}</td><td class="text-end fw-bold">${fmt(h.tax)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    `;
+    body.querySelector('#grCsvBtn')?.addEventListener('click', () => ErpReports.exportGstr1Csv(invs));
+  }
+
+  function renderPaymentReportsSection(body) {
+    const pays = ErpStore.getPayments();
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <h5 class="fw-bold mb-3">Payment Receipts (${pays.length})</h5>
+        <table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Date</th><th>Invoice #</th><th>Customer</th><th>Method</th><th class="text-end">Amount</th></tr></thead>
+          <tbody>${pays.length === 0 ? '<tr><td colspan="5" class="text-center text-muted py-3">No payments recorded.</td></tr>' : pays.map((p) => `<tr><td>${p.date}</td><td>${Utils.escapeHtml(p.invoiceNumber || '-')}</td><td>${Utils.escapeHtml(p.customerName || 'Walk-in')}</td><td><span class="badge bg-primary-subtle text-primary">${p.method}</span></td><td class="text-end fw-bold">${fmt(p.amount)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ---- BUSINESS SETTINGS & MODE SWITCHER ----
+  function renderBusinessSettingsSection(body) {
+    const s = ErpStore.getSettings();
+    body.innerHTML = `
+      <div class="spt-card p-3 p-md-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-building-gear text-primary me-2"></i>Business Mode &amp; Profile</h5>
+        <div class="row g-2 mb-3">
+          ${Object.values(ErpStore.BUSINESS_MODES).map((m) => `
+            <div class="col-12 col-md-6 col-xl-4">
+              <button type="button" class="btn w-100 h-100 text-start p-3 rounded-3 border ${s.businessMode === m.id ? 'btn-primary' : 'btn-outline-secondary text-body'}" data-set-mode="${m.id}">
+                <div class="fw-bold"><i class="bi ${m.icon} me-1"></i>${m.label}</div>
+                <div class="small ${s.businessMode === m.id ? 'opacity-75' : 'text-muted'} mt-1">${m.desc}</div>
+              </button>
+            </div>
+          `).join('')}
+        </div>
+        <div class="row g-2 small">
+          <div class="col-md-4"><label class="form-label mb-0 fw-semibold">Business Name</label><input type="text" class="form-control form-control-sm" id="bsName" value="${Utils.escapeHtml(s.businessName)}"></div>
+          <div class="col-md-4"><label class="form-label mb-0 fw-semibold">Tagline</label><input type="text" class="form-control form-control-sm" id="bsTag" value="${Utils.escapeHtml(s.tagline)}"></div>
+          <div class="col-md-4"><label class="form-label mb-0 fw-semibold">GSTIN</label><input type="text" class="form-control form-control-sm" id="bsGstin" value="${Utils.escapeHtml(s.gstin)}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Phone</label><input type="text" class="form-control form-control-sm" id="bsPhone" value="${Utils.escapeHtml(s.phone)}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Email</label><input type="email" class="form-control form-control-sm" id="bsEmail" value="${Utils.escapeHtml(s.email)}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">State</label><input type="text" class="form-control form-control-sm" id="bsState" value="${Utils.escapeHtml(s.state)}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">FSSAI (Restaurant)</label><input type="text" class="form-control form-control-sm" id="bsFssai" value="${Utils.escapeHtml(s.fssai)}"></div>
+          <div class="col-md-8"><label class="form-label mb-0 fw-semibold">Address</label><input type="text" class="form-control form-control-sm" id="bsAddr" value="${Utils.escapeHtml(s.address)}"></div>
+          <div class="col-md-4"><label class="form-label mb-0 fw-semibold">Business Logo</label><input type="file" accept="image/*" class="form-control form-control-sm" id="bsLogoFile"></div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm mt-3" id="bsSaveBtn">Save Business Profile</button>
+      </div>
+    `;
+    body.querySelectorAll('[data-set-mode]').forEach((b) => b.addEventListener('click', async () => {
+      const mId = b.getAttribute('data-set-mode');
+      const mMeta = ErpStore.BUSINESS_MODES[mId];
+      await ErpStore.saveSettings({
+        businessMode: mId,
+        defaultLayout: mMeta.defaultLayout,
+        trackStockDefault: mMeta.defaultTrackStock
+      });
+      Utils.showToast(`Switched to ${mMeta.label}`, 'success');
+      renderErpView();
+    }));
+    body.querySelector('#bsLogoFile')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const maxDim = 240;
+          const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * ratio);
+          canvas.height = Math.round(img.height * ratio);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          await ErpStore.saveSettings({ logoBase64: canvas.toDataURL('image/png') });
+          Utils.showToast('Business logo compressed & saved', 'success');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    body.querySelector('#bsSaveBtn')?.addEventListener('click', async () => {
+      await ErpStore.saveSettings({
+        businessName: body.querySelector('#bsName').value,
+        tagline: body.querySelector('#bsTag').value,
+        gstin: body.querySelector('#bsGstin').value.toUpperCase(),
+        phone: body.querySelector('#bsPhone').value,
+        email: body.querySelector('#bsEmail').value,
+        state: body.querySelector('#bsState').value,
+        fssai: body.querySelector('#bsFssai').value,
+        address: body.querySelector('#bsAddr').value
+      });
+      Utils.showToast('Business profile saved', 'success');
+    });
+  }
+
+  // ---- INVOICE SETTINGS ----
+  function renderInvoiceSettingsSection(body) {
+    const s = ErpStore.getSettings();
+    body.innerHTML = `
+      <div class="spt-card p-3 p-md-4">
+        <h5 class="fw-bold mb-3">Invoice, Tax &amp; Stock Configuration</h5>
+        <div class="row g-2 small">
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Invoice Prefix</label><input type="text" class="form-control form-control-sm" id="isPref" value="${Utils.escapeHtml(s.invoicePrefix)}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Next Seq #</label><input type="number" class="form-control form-control-sm" id="isSeq" value="${s.nextInvoiceSeq}"></div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Default Layout</label>
+            <select class="form-select form-select-sm" id="isLay"><option value="58mm" ${s.defaultLayout === '58mm' ? 'selected' : ''}>58mm</option><option value="80mm" ${s.defaultLayout === '80mm' ? 'selected' : ''}>80mm</option><option value="a5" ${s.defaultLayout === 'a5' ? 'selected' : ''}>A5</option><option value="a4" ${s.defaultLayout === 'a4' ? 'selected' : ''}>A4</option></select>
+          </div>
+          <div class="col-md-3"><label class="form-label mb-0 fw-semibold">Default Tax Mode</label>
+            <select class="form-select form-select-sm" id="isTax"><option value="exclusive" ${s.taxMode === 'exclusive' ? 'selected' : ''}>GST Exclusive</option><option value="inclusive" ${s.taxMode === 'inclusive' ? 'selected' : ''}>GST Inclusive</option><option value="none" ${s.taxMode === 'none' ? 'selected' : ''}>Bill of Supply</option></select>
+          </div>
+          <div class="col-md-4"><label class="form-label mb-0 fw-semibold">UPI ID</label><input type="text" class="form-control form-control-sm" id="isUpi" value="${Utils.escapeHtml(s.upiId)}"></div>
+          <div class="col-md-8"><label class="form-label mb-0 fw-semibold">Bank Details</label><input type="text" class="form-control form-control-sm" id="isBank" value="${Utils.escapeHtml(s.bankDetails)}"></div>
+          <div class="col-12"><label class="form-label mb-0 fw-semibold">Footer Terms</label><input type="text" class="form-control form-control-sm" id="isTerms" value="${Utils.escapeHtml(s.footerTerms)}"></div>
+          <div class="col-12 d-flex flex-wrap gap-3 mt-2">
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="isRound" ${s.enableRoundOff ? 'checked' : ''}><label class="form-check-label">Enable Round-Off</label></div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="isNeg" ${s.allowNegativeStock ? 'checked' : ''}><label class="form-check-label">Allow Negative Stock</label></div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="isExp" ${s.allowExpiredSale ? 'checked' : ''}><label class="form-check-label">Allow Expired Batch Sale</label></div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm mt-3" id="isSaveBtn">Save Invoice Settings</button>
+      </div>
+    `;
+    body.querySelector('#isSaveBtn')?.addEventListener('click', async () => {
+      await ErpStore.saveSettings({
+        invoicePrefix: body.querySelector('#isPref').value,
+        nextInvoiceSeq: Math.max(1, parseInt(body.querySelector('#isSeq').value, 10) || 1),
+        defaultLayout: body.querySelector('#isLay').value,
+        taxMode: body.querySelector('#isTax').value,
+        upiId: body.querySelector('#isUpi').value,
+        bankDetails: body.querySelector('#isBank').value,
+        footerTerms: body.querySelector('#isTerms').value,
+        enableRoundOff: body.querySelector('#isRound').checked,
+        allowNegativeStock: body.querySelector('#isNeg').checked,
+        allowExpiredSale: body.querySelector('#isExp').checked
+      });
+      Utils.showToast('Invoice settings saved', 'success');
+    });
+  }
+
+  // ---- DATA IMPORT / EXPORT ----
+  function renderImportExportSection(body) {
+    const prods = ErpStore.getProducts();
+    const bats = ErpStore.getBatches();
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-6">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">Bulk Product CSV Import</h6>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+              <button type="button" class="btn btn-sm btn-outline-primary" id="ieSampleBtn"><i class="bi bi-download me-1"></i>Download Sample CSV</button>
+              <input type="file" accept=".csv,text/csv" class="form-control form-control-sm" id="ieFileInp" style="max-width:260px;">
+            </div>
+            <div id="iePreviewHost"></div>
+          </div>
+        </div>
+        <div class="col-12 col-lg-6">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2">CSV &amp; Backup Exports</h6>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-sm btn-outline-success" id="ieExpAllBtn">Export All Products CSV</button>
+              <button type="button" class="btn btn-sm btn-outline-warning" id="ieExpLowBtn">Export Low-Stock CSV</button>
+              <button type="button" class="btn btn-sm btn-outline-info" id="ieExpBatBtn">Export Batches CSV</button>
+              <button type="button" class="btn btn-sm btn-primary" id="ieGlobalBkpBtn">Open Global JSON Backup</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    body.querySelector('#ieSampleBtn')?.addEventListener('click', () => ErpCsv.downloadSampleProductCsv());
+    body.querySelector('#ieExpAllBtn')?.addEventListener('click', () => ErpCsv.exportProductsCsv(prods, 'vsmart-all-products.csv'));
+    body.querySelector('#ieExpLowBtn')?.addEventListener('click', () => ErpCsv.exportProductsCsv(prods.filter((p) => p.trackStock && p.currentStock <= p.minStock), 'vsmart-low-stock.csv'));
+    body.querySelector('#ieExpBatBtn')?.addEventListener('click', () => ErpCsv.exportBatchesCsv(bats, prods));
+    body.querySelector('#ieGlobalBkpBtn')?.addEventListener('click', () => window.SPT.App.navigate('backup'));
+
+    body.querySelector('#ieFileInp')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          csvImportState = ErpCsv.parseProductCsvPreview(reader.result);
+          const { validItems, invalidRows } = ErpCsv.validateMappedRows(csvImportState.rows, csvImportState.autoMap);
+          const host = body.querySelector('#iePreviewHost');
+          host.innerHTML = `
+            <div class="alert alert-info small py-2">Valid rows: <strong>${validItems.length}</strong> | Invalid rows: <strong>${invalidRows.length}</strong></div>
+            <button type="button" class="btn btn-success btn-sm" id="ieConfirmImpBtn">Confirm &amp; Import ${validItems.length} Products</button>
+          `;
+          host.querySelector('#ieConfirmImpBtn')?.addEventListener('click', async () => {
+            const res = await ErpCsv.commitProductImport(validItems, true);
+            Utils.showToast(`Imported ${res.created} new, updated ${res.updated} existing`, 'success');
+            renderErpView();
+          });
+        } catch (err) { Utils.showToast(err.message, 'error'); }
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  return {
+    renderErpView,
+    openSection: (sec) => { activeSection = sec; renderErpView(); }
+  };
+})();

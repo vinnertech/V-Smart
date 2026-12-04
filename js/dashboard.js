@@ -304,6 +304,7 @@ window.SPT.Dashboard = (() => {
           <button class="spt-quick-btn" data-nav="whatsapp-numbers"><i class="bi bi-chat-dots text-success"></i>WA Numbers</button>
           <button class="spt-quick-btn" data-nav="vcf-contacts"><i class="bi bi-person-vcard text-primary"></i>VCF Contacts</button>
           <button class="spt-quick-btn" data-nav="visiting-card"><i class="bi bi-credit-card-2-front text-primary"></i>Visiting Card</button>
+          <button class="spt-quick-btn" data-nav="billing-erp"><i class="bi bi-shop-window text-success"></i>Billing &amp; POS</button>
           <button class="spt-quick-btn" data-nav="calendar"><i class="bi bi-calendar-event text-primary"></i>Calendar &amp; Alarm</button>
           <button class="spt-quick-btn" id="qaBackup"><i class="bi bi-cloud-arrow-down text-success"></i>Create Backup</button>
           <button class="spt-quick-btn" data-nav="calc-history"><i class="bi bi-clock-history text-secondary"></i>View History</button>

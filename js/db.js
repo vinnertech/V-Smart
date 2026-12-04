@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -31,7 +31,20 @@ window.SPT.DB = (() => {
     DIGITAL_CARD_CATEGORIES: 'digitalCardCategories',
     DIGITAL_CARD_TEMPLATES: 'digitalCardTemplates',
     APP_SETTINGS: 'appSettings',
-    BACKUPS: 'backups'
+    BACKUPS: 'backups',
+    ERP_SETTINGS: 'erpBusinessSettings',
+    ERP_CATEGORIES: 'erpCategories',
+    ERP_PRODUCTS: 'erpProducts',
+    ERP_CUSTOMERS: 'erpCustomers',
+    ERP_SUPPLIERS: 'erpSuppliers',
+    ERP_INVOICES: 'erpInvoices',
+    ERP_PAYMENTS: 'erpPayments',
+    ERP_PURCHASES: 'erpPurchases',
+    ERP_MOVEMENTS: 'erpInventoryMovements',
+    ERP_BATCHES: 'erpBatches',
+    ERP_EXPENSES: 'erpExpenses',
+    ERP_KOTS: 'erpKotOrders',
+    ERP_JOBS: 'erpServiceJobs'
   };
 
   let dbInstance = null;
@@ -174,6 +187,67 @@ window.SPT.DB = (() => {
 
         ensureStore(STORES.APP_SETTINGS, 'key', []);
         ensureStore(STORES.BACKUPS, 'id', [{ name: 'createdAt', keyPath: 'createdAt' }]);
+
+        // Universal Billing, POS & Inventory ERP Stores (v6)
+        ensureStore(STORES.ERP_SETTINGS, 'key', []);
+        ensureStore(STORES.ERP_CATEGORIES, 'id', [{ name: 'name', keyPath: 'name' }]);
+        ensureStore(STORES.ERP_PRODUCTS, 'id', [
+          { name: 'sku', keyPath: 'sku' },
+          { name: 'barcode', keyPath: 'barcode' },
+          { name: 'category', keyPath: 'category' },
+          { name: 'active', keyPath: 'active' }
+        ]);
+        ensureStore(STORES.ERP_CUSTOMERS, 'id', [
+          { name: 'mobile', keyPath: 'mobile' },
+          { name: 'name', keyPath: 'name' }
+        ]);
+        ensureStore(STORES.ERP_SUPPLIERS, 'id', [
+          { name: 'name', keyPath: 'name' },
+          { name: 'mobile', keyPath: 'mobile' }
+        ]);
+        ensureStore(STORES.ERP_INVOICES, 'id', [
+          { name: 'invoiceNumber', keyPath: 'invoiceNumber', options: { unique: true } },
+          { name: 'customerId', keyPath: 'customerId' },
+          { name: 'date', keyPath: 'date' },
+          { name: 'paymentStatus', keyPath: 'paymentStatus' },
+          { name: 'businessMode', keyPath: 'businessMode' }
+        ]);
+        ensureStore(STORES.ERP_PAYMENTS, 'id', [
+          { name: 'invoiceId', keyPath: 'invoiceId' },
+          { name: 'customerId', keyPath: 'customerId' },
+          { name: 'supplierId', keyPath: 'supplierId' },
+          { name: 'date', keyPath: 'date' }
+        ]);
+        ensureStore(STORES.ERP_PURCHASES, 'id', [
+          { name: 'purchaseNumber', keyPath: 'purchaseNumber' },
+          { name: 'supplierId', keyPath: 'supplierId' },
+          { name: 'date', keyPath: 'date' }
+        ]);
+        ensureStore(STORES.ERP_MOVEMENTS, 'id', [
+          { name: 'productId', keyPath: 'productId' },
+          { name: 'type', keyPath: 'type' },
+          { name: 'referenceId', keyPath: 'referenceId' },
+          { name: 'createdAt', keyPath: 'createdAt' }
+        ]);
+        ensureStore(STORES.ERP_BATCHES, 'id', [
+          { name: 'productId', keyPath: 'productId' },
+          { name: 'batchNumber', keyPath: 'batchNumber' },
+          { name: 'expiryDate', keyPath: 'expiryDate' }
+        ]);
+        ensureStore(STORES.ERP_EXPENSES, 'id', [
+          { name: 'category', keyPath: 'category' },
+          { name: 'date', keyPath: 'date' }
+        ]);
+        ensureStore(STORES.ERP_KOTS, 'id', [
+          { name: 'tableNo', keyPath: 'tableNo' },
+          { name: 'status', keyPath: 'status' },
+          { name: 'createdAt', keyPath: 'createdAt' }
+        ]);
+        ensureStore(STORES.ERP_JOBS, 'id', [
+          { name: 'jobNumber', keyPath: 'jobNumber' },
+          { name: 'customerId', keyPath: 'customerId' },
+          { name: 'status', keyPath: 'status' }
+        ]);
       };
 
       req.onsuccess = (event) => {
@@ -333,10 +407,29 @@ window.SPT.DB = (() => {
     return data;
   }
 
+  async function runTransaction(storeNames, mode, callback) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeNames, mode);
+      let result;
+      try {
+        result = callback(tx);
+      } catch (err) {
+        try { tx.abort(); } catch (_) {}
+        reject(err);
+        return;
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || new Error('Multi-store transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('Multi-store transaction aborted'));
+    });
+  }
+
   return {
     STORES,
     open,
     withStore,
+    runTransaction,
     wrapReq,
     getAll,
     get,
