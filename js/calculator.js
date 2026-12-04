@@ -10,6 +10,7 @@ window.SPT.Calculator = (() => {
 
   let expression = '';
   let lastResult = '0';
+  let justEvaluated = false;
   let angleMode = 'DEG';
   let showScientific = true;
   let activeTab = 'standard'; // 'standard' | 'tools'
@@ -68,7 +69,7 @@ window.SPT.Calculator = (() => {
 
     if (expression.trim()) {
       try {
-        const { formatted } = CalcEngine.evaluate(expression, { angleMode, precision: getPrecision() });
+        const { formatted } = CalcEngine.evaluate(expression, { angleMode, precision: getPrecision(), autoClose: true });
         prevEl.textContent = `= ${formatted}`;
         prevEl.classList.remove('text-danger');
       } catch (_) {
@@ -81,17 +82,26 @@ window.SPT.Calculator = (() => {
 
   function appendToken(token) {
     if (expression === 'Error') expression = '';
+    if (justEvaluated) {
+      const isContinuationOp = /^(\+|-|×|÷|\^|%| mod )/.test(token);
+      if (!isContinuationOp) {
+        expression = '';
+      }
+      justEvaluated = false;
+    }
     expression += token;
     updateDisplay();
   }
 
   function backspace() {
+    justEvaluated = false;
     if (!expression) return;
     expression = expression.slice(0, -1);
     updateDisplay();
   }
 
   function clearAll() {
+    justEvaluated = false;
     expression = '';
     lastResult = '0';
     updateDisplay();
@@ -116,11 +126,12 @@ window.SPT.Calculator = (() => {
     const toEval = expression.trim() || lastResult;
     if (!toEval) return;
     try {
-      const { formatted } = CalcEngine.evaluate(toEval, { angleMode, precision: getPrecision() });
+      const { formatted } = CalcEngine.evaluate(toEval, { angleMode, precision: getPrecision(), autoClose: true });
       const type = /[a-zA-Zπ^!]/.test(toEval) ? 'Scientific' : 'Standard';
       await saveCalculation(toEval, formatted, type);
       lastResult = formatted;
       expression = formatted;
+      justEvaluated = true;
       updateDisplay();
       if (window.SPT.Dashboard) window.SPT.Dashboard.refreshIfVisible();
     } catch (err) {
@@ -737,8 +748,13 @@ window.SPT.Calculator = (() => {
       <div id="toolResultBox" class="d-none"></div>
     `;
     ws.querySelector('#ageCalcBtn').addEventListener('click', () => {
-      const dob = new Date(ws.querySelector('#ageDob').value);
-      const ref = new Date(ws.querySelector('#ageRef').value);
+      const dobVal = ws.querySelector('#ageDob').value;
+      const refVal = ws.querySelector('#ageRef').value;
+      if (!dobVal || !refVal) return Utils.showToast('Select both dates', 'error');
+      const [dy, dm, dd] = dobVal.split('-').map(Number);
+      const [ry, rm, rd] = refVal.split('-').map(Number);
+      const dob = new Date(dy, dm - 1, dd);
+      const ref = new Date(ry, rm - 1, rd);
       if (Number.isNaN(dob.getTime()) || Number.isNaN(ref.getTime()) || dob > ref) {
         return Utils.showToast('Please select a valid Date of Birth before reference date', 'error');
       }
@@ -786,8 +802,13 @@ window.SPT.Calculator = (() => {
       <div id="toolResultBox" class="d-none"></div>
     `;
     ws.querySelector('#ddCalcBtn').addEventListener('click', () => {
-      const d1 = new Date(ws.querySelector('#ddStart').value);
-      const d2 = new Date(ws.querySelector('#ddEnd').value);
+      const sVal = ws.querySelector('#ddStart').value;
+      const eVal = ws.querySelector('#ddEnd').value;
+      if (!sVal || !eVal) return Utils.showToast('Select both dates', 'error');
+      const [sy, sm, sd] = sVal.split('-').map(Number);
+      const [ey, em, ed] = eVal.split('-').map(Number);
+      const d1 = new Date(sy, sm - 1, sd);
+      const d2 = new Date(ey, em - 1, ed);
       if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime())) return Utils.showToast('Select both dates', 'error');
       const start = d1 <= d2 ? d1 : d2;
       const end = d1 <= d2 ? d2 : d1;

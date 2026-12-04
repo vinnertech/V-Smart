@@ -78,7 +78,7 @@ window.SPT.CalcEngine = (() => {
       // Identifiers (functions, constants, mod)
       if (/[a-zA-Z]/.test(ch)) {
         let ident = '';
-        while (i < input.length && /[a-zA-Z0-9_]/.test(input[i])) {
+        while (i < input.length && /[a-zA-Z]/.test(input[i])) {
           ident += input[i++];
         }
         const lower = ident.toLowerCase();
@@ -176,6 +176,9 @@ window.SPT.CalcEngine = (() => {
 
         if (isUnaryContext && (op === '-' || op === '+')) {
           op = op === '-' ? 'u-' : 'u+';
+          // Prefix unary operators only bind to the operand after them; never pop prior binary ops
+          stack.push({ type: 'op', value: op });
+          continue;
         }
 
         while (stack.length > 0) {
@@ -230,40 +233,48 @@ window.SPT.CalcEngine = (() => {
 
     for (const tok of rpn) {
       if (tok.type === 'number') {
-        stack.push(tok.value);
+        stack.push({ val: tok.value, isPct: false });
       } else if (tok.type === 'postfix') {
         if (stack.length < 1) throw new Error('Invalid expression');
         const a = stack.pop();
-        if (tok.value === '!') stack.push(factorial(a));
-        else if (tok.value === '%') stack.push(a / 100);
+        if (tok.value === '!') stack.push({ val: factorial(a.val), isPct: false });
+        else if (tok.value === '%') stack.push({ val: a.val / 100, isPct: true, rawPct: a.val });
       } else if (tok.type === 'op') {
         if (tok.value === 'u-' || tok.value === 'u+') {
           if (stack.length < 1) throw new Error('Invalid unary expression');
           const a = stack.pop();
-          stack.push(tok.value === 'u-' ? -a : a);
+          stack.push({ val: tok.value === 'u-' ? -a.val : a.val, isPct: a.isPct, rawPct: a.rawPct !== undefined ? -a.rawPct : undefined });
         } else {
           if (stack.length < 2) throw new Error('Invalid binary expression');
           const b = stack.pop();
           const a = stack.pop();
           switch (tok.value) {
-            case '+': stack.push(a + b); break;
-            case '-': stack.push(a - b); break;
-            case '*': stack.push(a * b); break;
+            case '+': {
+              const addVal = b.isPct ? (a.val * b.rawPct) / 100 : b.val;
+              stack.push({ val: a.val + addVal, isPct: false });
+              break;
+            }
+            case '-': {
+              const subVal = b.isPct ? (a.val * b.rawPct) / 100 : b.val;
+              stack.push({ val: a.val - subVal, isPct: false });
+              break;
+            }
+            case '*': stack.push({ val: a.val * b.val, isPct: false }); break;
             case '/':
-              if (b === 0) throw new Error('Division by zero');
-              stack.push(a / b);
+              if (b.val === 0) throw new Error('Division by zero');
+              stack.push({ val: a.val / b.val, isPct: false });
               break;
             case 'mod':
-              if (b === 0) throw new Error('Modulo by zero');
-              stack.push(a % b);
+              if (b.val === 0) throw new Error('Modulo by zero');
+              stack.push({ val: a.val % b.val, isPct: false });
               break;
-            case '^': stack.push(Math.pow(a, b)); break;
+            case '^': stack.push({ val: Math.pow(a.val, b.val), isPct: false }); break;
             default: throw new Error(`Unknown operator: ${tok.value}`);
           }
         }
       } else if (tok.type === 'func') {
         if (stack.length < 1) throw new Error(`Missing argument for ${tok.value}`);
-        const a = stack.pop();
+        const a = stack.pop().val;
         let res;
         switch (tok.value) {
           case 'sqrt':
@@ -306,12 +317,12 @@ window.SPT.CalcEngine = (() => {
           case 'fact': res = factorial(a); break;
           default: throw new Error(`Unknown function: ${tok.value}`);
         }
-        stack.push(res);
+        stack.push({ val: res, isPct: false });
       }
     }
 
     if (stack.length !== 1) throw new Error('Invalid expression');
-    const finalVal = stack[0];
+    const finalVal = stack[0].val;
     if (!Number.isFinite(finalVal)) throw new Error('Result is undefined or infinite');
     return finalVal;
   }
@@ -328,8 +339,18 @@ window.SPT.CalcEngine = (() => {
     return String(rounded);
   }
 
-  function evaluate(expression, { angleMode = 'DEG', precision = 10 } = {}) {
-    const tokens = tokenize(expression);
+  function autoCloseParens(expr) {
+    let open = 0;
+    for (const ch of String(expr || '')) {
+      if (ch === '(') open++;
+      else if (ch === ')') open--;
+    }
+    return open > 0 ? `${expr}${')'.repeat(open)}` : expr;
+  }
+
+  function evaluate(expression, { angleMode = 'DEG', precision = 10, autoClose = false } = {}) {
+    const normalizedExpr = autoClose ? autoCloseParens(expression) : expression;
+    const tokens = tokenize(normalizedExpr);
     const rpn = toRPN(tokens);
     const value = evalRPN(rpn, angleMode);
     return {
