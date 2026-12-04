@@ -278,9 +278,12 @@ window.SPT.Dashboard = (() => {
 
     container.innerHTML = `
       <div class="spt-hero-banner mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-          <h4 class="fw-bold mb-1">VinnerTECH — Smart Productivity Toolkit</h4>
-          <div class="small opacity-75">Implemented by Vinnertech Solution • <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-underline">vinnertech.github.io</a></div>
+        <div class="d-flex align-items-center gap-3">
+          <img src="./icons/icon-192.png" alt="V-SmartApp" width="46" height="46" class="rounded-3 bg-white p-1 shadow-sm flex-shrink-0">
+          <div>
+            <h4 class="fw-bold mb-1">V-SmartApp <span class="fs-6 fw-normal opacity-75">by VinnerTECH</span></h4>
+            <div class="small opacity-75">Offline Productivity Suite • <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-underline">vinnertech.github.io</a></div>
+          </div>
         </div>
         <button type="button" class="btn btn-sm ${customizing ? 'btn-light text-primary fw-semibold' : 'btn-outline-light'}" id="dashCustomizeBtn">
           <i class="bi bi-sliders me-1"></i>${customizing ? 'Done Customizing' : 'Customize Widgets'}
@@ -292,6 +295,7 @@ window.SPT.Dashboard = (() => {
         <div class="small fw-bold text-muted text-uppercase mb-2">Quick Actions</div>
         <div class="spt-quick-actions">
           <button class="spt-quick-btn" data-nav="calculator"><i class="bi bi-calculator text-primary"></i>Calculator</button>
+          <button class="spt-quick-btn" id="qaToolsHub"><i class="bi bi-grid-3x3-gap-fill text-primary"></i>22 Tools</button>
           <button class="spt-quick-btn" id="qaNewNote"><i class="bi bi-journal-plus text-success"></i>Create Note</button>
           <button class="spt-quick-btn" id="qaSaveLink"><i class="bi bi-bookmark-plus text-info"></i>Save Link</button>
           <button class="spt-quick-btn" data-nav="email-templates"><i class="bi bi-envelope-plus text-warning"></i>Email Template</button>
@@ -348,6 +352,10 @@ window.SPT.Dashboard = (() => {
       el.addEventListener('click', () => window.SPT.App.navigate(el.getAttribute('data-nav')));
     });
 
+    container.querySelector('#qaToolsHub')?.addEventListener('click', async () => {
+      await window.SPT.App.navigate('calculator');
+      window.SPT.Calculator.openToolsHub();
+    });
     container.querySelector('#qaNewNote')?.addEventListener('click', () => {
       window.SPT.App.navigate('notes');
       window.SPT.Notes.createNewNote();
@@ -642,13 +650,16 @@ window.SPT.Dashboard = (() => {
 
     container.innerHTML = `
       <div class="spt-card p-3 p-md-4 mb-3">
-        <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-          <img src="./icons/vinnertech-logo.png" alt="VinnerTECH" style="max-height: 48px; width: auto;" class="rounded-3 bg-white p-1 shadow-sm">
-          <div>
-            <h4 class="fw-bold mb-0">VinnerTECH — Smart Productivity Toolkit</h4>
-            <div class="small text-muted">Version 1.1.0 • Implemented by <strong>Vinnertech Solution</strong></div>
-            <div class="small"><a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-decoration-none"><i class="bi bi-globe me-1"></i>https://vinnertech.github.io/</a></div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <img src="./icons/vsmart-logo.svg" alt="V-SmartApp by VinnerTECH" style="max-height: 54px; width: auto;" class="rounded-3 bg-white p-1 shadow-sm">
+            <div>
+              <h4 class="fw-bold mb-0">V-SmartApp <span class="text-primary fs-6 fw-semibold">by VinnerTECH</span></h4>
+              <div class="small text-muted">Version 2.4.0 • Engineered by <strong>Vinnertech Solution</strong></div>
+              <div class="small"><a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-decoration-none"><i class="bi bi-globe me-1"></i>https://vinnertech.github.io/</a></div>
+            </div>
           </div>
+          <img src="./icons/vinnertech-logo.png" alt="VinnerTECH" style="max-height: 36px; width: auto;" class="rounded bg-white p-1">
         </div>
         <p class="mb-2">
           A 100% client-side personal productivity suite combining an Advanced Scientific &amp; Utility Calculator, Rich Text Notes Manager, Smart Link Saver, Email Template &amp; Recipient Composer, and Full JSON/CSV Backup &amp; Restore.

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v2.3.0';
+const CACHE_VERSION = 'vsmart-v2.4.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -34,7 +34,8 @@ const APP_SHELL_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/vinnertech-logo.png'
+  './icons/vinnertech-logo.png',
+  './icons/vsmart-logo.svg'
 ];
 
 const CDN_ASSETS = [
@@ -95,24 +96,26 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Navigation requests (including PWA Share Target & App Shortcuts with query params)
+  // Navigation requests: Stale-while-revalidate for instant startup + background update
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        try {
-          const networkResp = await fetch(request, { cache: 'no-cache' });
-          if (networkResp && networkResp.ok) {
-            const cache = await caches.open(APP_SHELL_CACHE);
-            cache.put('./index.html', networkResp.clone());
+        const cache = await caches.open(APP_SHELL_CACHE);
+        const cachedIndex = await cache.match('./index.html', { ignoreSearch: true });
+        const networkPromise = fetch(request)
+          .then((networkResp) => {
+            if (networkResp && networkResp.ok) {
+              cache.put('./index.html', networkResp.clone());
+            }
             return networkResp;
-          }
-        } catch (_) {
-          // Offline: serve cached index.html while preserving query params in browser URL
-        }
-        const cachedIndex = await caches.match('./index.html', { ignoreSearch: true });
+          })
+          .catch(() => null);
+
         if (cachedIndex) return cachedIndex;
+        const networkResp = await networkPromise;
+        if (networkResp) return networkResp;
         return new Response(
-          '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h1>Offline</h1><p>VinnerTECH is offline and the app shell is not yet cached.</p></body></html>',
+          '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h1>Offline</h1><p>V-SmartApp by VinnerTECH is offline and the app shell is not yet cached.</p></body></html>',
           { headers: { 'Content-Type': 'text/html; charset=utf-8' }, status: 503 }
         );
       })()
@@ -147,17 +150,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(APP_SHELL_CACHE);
-        try {
-          const networkResp = await fetch(request, { cache: 'no-cache' });
-          if (networkResp && networkResp.ok) {
-            cache.put(request, networkResp.clone());
+        const cached = await cache.match(request, { ignoreSearch: true });
+        const networkPromise = fetch(request)
+          .then((networkResp) => {
+            if (networkResp && networkResp.ok) {
+              cache.put(request, networkResp.clone());
+            }
             return networkResp;
-          }
-        } catch (_) {
-          // Offline: fallback to cached version
-        }
-        const cached = await caches.match(request, { ignoreSearch: true });
-        return cached || new Response('', { status: 504, statusText: 'Offline' });
+          })
+          .catch(() => null);
+
+        return cached || (await networkPromise) || new Response('', { status: 504, statusText: 'Offline' });
       })()
     );
     return;
@@ -184,7 +187,7 @@ self.addEventListener('fetch', (event) => {
 
 // ==================== PUSH & NOTIFICATION HANDLERS ====================
 self.addEventListener('push', (event) => {
-  let payload = { title: 'VinnerTECH Reminder', body: 'You have a scheduled event or alarm.', eventId: '' };
+  let payload = { title: 'V-SmartApp Reminder', body: 'You have a scheduled event or alarm.', eventId: '' };
   if (event.data) {
     try {
       payload = { ...payload, ...event.data.json() };

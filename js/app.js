@@ -249,27 +249,47 @@ window.SPT.App = (() => {
   }
 
   async function init() {
-    // Failsafe: never allow splash screen to block the UI for more than 2.5 seconds
-    const splashFailsafe = setTimeout(hideSplashScreen, 2500);
+    // Failsafe: never allow splash screen to block the UI for more than 1.5 seconds
+    const splashFailsafe = setTimeout(hideSplashScreen, 1500);
     try {
       await DB.open();
       await loadSettings();
       applyTheme(window.SPT.State.settings.theme);
+      bindGlobalUi();
 
-      await Promise.all([
+      const params = new URLSearchParams(window.location.search);
+      const viewParam = params.get('view');
+
+      // Priority-load core modules needed for initial screen, then hide splash immediately
+      const corePromise = Promise.all([
         window.SPT.Calculator.init(),
         window.SPT.Notes.init(),
         window.SPT.Links.init(),
-        window.SPT.Email.init(),
-        window.SPT.WhatsApp.init(),
-        window.SPT.VcfContacts.init(),
-        window.SPT.VisitingCard.init(),
         window.SPT.Calendar.init()
       ]);
 
-      bindGlobalUi();
-      window.SPT.PWA.init();
+      // Non-blocking background initialization for remaining modules
+      const bgPromise = Promise.allSettled([
+        window.SPT.Email.init(),
+        window.SPT.WhatsApp.init(),
+        window.SPT.VcfContacts.init(),
+        window.SPT.VisitingCard.init()
+      ]).then(() => {
+        if (window.SPT.State.currentView === 'dashboard' && window.SPT.Dashboard) {
+          window.SPT.Dashboard.refreshIfVisible();
+        } else if (['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card'].includes(window.SPT.State.currentView)) {
+          renderView(window.SPT.State.currentView);
+        }
+      });
+
+      if (viewParam && ['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card'].includes(viewParam)) {
+        await Promise.all([corePromise, bgPromise]);
+      } else {
+        await corePromise;
+      }
+
       handleUrlParams();
+      window.SPT.PWA.init();
       updateStorageBadge();
       window.SPT.Backup.checkBackupReminder();
     } catch (err) {
@@ -279,7 +299,7 @@ window.SPT.App = (() => {
       navigate('dashboard');
     } finally {
       clearTimeout(splashFailsafe);
-      setTimeout(hideSplashScreen, 250);
+      requestAnimationFrame(hideSplashScreen);
     }
   }
 

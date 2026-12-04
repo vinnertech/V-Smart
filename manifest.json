@@ -1,7 +1,7 @@
 {
-  "name": "VinnerTECH",
-  "short_name": "VinnerTECH",
-  "description": "VinnerTECH Smart Productivity Toolkit by Vinnertech Solution — Offline-first Advanced Calculator, Rich Notes, Smart Link Saver, Email & WhatsApp Manager.",
+  "name": "V-SmartApp",
+  "short_name": "V-SmartApp",
+  "description": "V-SmartApp by VinnerTECH — Offline-first Smart Calculator, 22 Financial & Utility Tools, Rich Notes, Smart Links, Calendar & Visiting Cards.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
