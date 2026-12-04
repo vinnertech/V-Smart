@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.3.1';
+const CACHE_VERSION = 'spt-v1.4.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -87,8 +87,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          const networkResp = await fetch(request);
+          const networkResp = await fetch(request, { cache: 'no-cache' });
           if (networkResp && networkResp.ok) {
+            const cache = await caches.open(APP_SHELL_CACHE);
+            cache.put('./index.html', networkResp.clone());
             return networkResp;
           }
         } catch (_) {
@@ -97,7 +99,7 @@ self.addEventListener('fetch', (event) => {
         const cachedIndex = await caches.match('./index.html', { ignoreSearch: true });
         if (cachedIndex) return cachedIndex;
         return new Response(
-          '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h1>Offline</h1><p>Smart Productivity Toolkit is offline and the app shell is not yet cached.</p></body></html>',
+          '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h1>Offline</h1><p>VinnerTECH is offline and the app shell is not yet cached.</p></body></html>',
           { headers: { 'Content-Type': 'text/html; charset=utf-8' }, status: 503 }
         );
       })()
@@ -105,22 +107,44 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: Cache-first, network fallback
+  // Same-origin static assets:
+  // Icons: Cache-first (rarely change). Code/CSS/Manifest: Network-first (no-cache) so GitHub Pages updates apply immediately.
   if (url.origin === self.location.origin) {
+    const isIcon = url.pathname.includes('/icons/');
+    if (isIcon) {
+      event.respondWith(
+        (async () => {
+          const cached = await caches.match(request, { ignoreSearch: true });
+          if (cached) return cached;
+          try {
+            const networkResp = await fetch(request);
+            if (networkResp && networkResp.ok) {
+              const cache = await caches.open(APP_SHELL_CACHE);
+              cache.put(request, networkResp.clone());
+            }
+            return networkResp;
+          } catch (_) {
+            return new Response('', { status: 504, statusText: 'Offline' });
+          }
+        })()
+      );
+      return;
+    }
+
     event.respondWith(
       (async () => {
-        const cached = await caches.match(request, { ignoreSearch: true });
-        if (cached) return cached;
+        const cache = await caches.open(APP_SHELL_CACHE);
         try {
-          const networkResp = await fetch(request);
+          const networkResp = await fetch(request, { cache: 'no-cache' });
           if (networkResp && networkResp.ok) {
-            const cache = await caches.open(APP_SHELL_CACHE);
             cache.put(request, networkResp.clone());
+            return networkResp;
           }
-          return networkResp;
         } catch (_) {
-          return new Response('', { status: 504, statusText: 'Offline' });
+          // Offline: fallback to cached version
         }
+        const cached = await caches.match(request, { ignoreSearch: true });
+        return cached || new Response('', { status: 504, statusText: 'Offline' });
       })()
     );
     return;

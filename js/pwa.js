@@ -90,15 +90,30 @@ window.SPT.PWA = (() => {
 
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', async () => {
       try {
-        const reg = await navigator.serviceWorker.register('./service-worker.js');
+        const reg = await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
+        reg.update().catch(() => {});
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+
         reg.addEventListener('updatefound', () => {
           const newWorker = reg.installing;
           if (!newWorker) return;
           newWorker.addEventListener('statechange', () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              Utils.showToast('VinnerTECH update ready. Reload to use latest version.', 'info');
+              newWorker.postMessage({ type: 'SKIP_WAITING' });
             }
           });
         });
