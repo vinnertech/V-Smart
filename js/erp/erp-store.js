@@ -166,6 +166,34 @@ window.SPT.ErpStore = (() => {
     return settings;
   }
 
+  async function addCustomUnit(unitName) {
+    const clean = String(unitName || '').trim();
+    if (!clean) return settings.customUnits || [];
+    const list = Array.isArray(settings.customUnits) ? [...settings.customUnits] : [];
+    if (!list.includes(clean)) {
+      list.push(clean);
+      await saveSettings({ customUnits: list });
+    }
+    return list;
+  }
+
+  function findProductByBarcodeOrSku(code) {
+    const q = String(code || '').trim().toLowerCase();
+    if (!q) return null;
+    for (const p of products) {
+      if (p.active === false) continue;
+      if (String(p.barcode || '').trim().toLowerCase() === q || String(p.sku || '').trim().toLowerCase() === q) {
+        return { product: p, variation: null };
+      }
+      for (const v of p.variations || []) {
+        if (String(v.barcode || '').trim().toLowerCase() === q || String(v.sku || '').trim().toLowerCase() === q) {
+          return { product: p, variation: v };
+        }
+      }
+    }
+    return null;
+  }
+
   function formatMoney(n) {
     const sym = settings.currencySymbol || '₹';
     const locale = settings.currency === 'INR' ? 'en-IN' : 'en-US';
@@ -218,7 +246,23 @@ window.SPT.ErpStore = (() => {
       barcode: String(prod.barcode || '').trim(),
       hsnSac: String(prod.hsnSac || '').trim(),
       category: String(prod.category || 'General').trim(),
-      unit: String(prod.unit || 'pcs').trim(),
+      productType: String(prod.productType || 'simple').trim(),
+      unit: String(prod.unit || prod.salesUnit || 'pcs').trim(),
+      salesUnit: String(prod.salesUnit || prod.unit || 'pcs').trim(),
+      purchaseUnit: String(prod.purchaseUnit || prod.unit || 'pcs').trim(),
+      conversionFactor: Math.max(1, Number(prod.conversionFactor) || 1),
+      decimalPrecision: prod.decimalPrecision !== undefined ? Number(prod.decimalPrecision) : (window.SPT.ErpUnits ? window.SPT.ErpUnits.getDefaultPrecisionForUnit(prod.salesUnit || prod.unit || 'pcs') : 2),
+      allowFractional: prod.allowFractional !== undefined ? Boolean(prod.allowFractional) : true,
+      allowNegativeStock: prod.allowNegativeStock,
+      variations: Array.isArray(prod.variations) ? prod.variations.map((v) => ({
+        id: v.id || Utils.generateId('evar'),
+        label: String(v.label || '').trim(),
+        sku: String(v.sku || '').trim(),
+        barcode: String(v.barcode || '').trim(),
+        sellingPrice: ErpTax.round2(v.sellingPrice),
+        wholesalePrice: ErpTax.round2(v.wholesalePrice || v.sellingPrice),
+        currentStock: Number(v.currentStock) || 0
+      })) : [],
       purchasePrice: ErpTax.round2(prod.purchasePrice),
       sellingPrice: ErpTax.round2(prod.sellingPrice),
       wholesalePrice: ErpTax.round2(prod.wholesalePrice || prod.sellingPrice),
@@ -405,25 +449,70 @@ window.SPT.ErpStore = (() => {
       if (!prod) continue;
 
       if (prod.trackStock) {
-        const cur = prodUpdates.has(prod.id) ? prodUpdates.get(prod.id).currentStock : Number(prod.currentStock || 0);
-        const nextQty = ErpTax.round2(cur - line.qty);
-        if (nextQty < 0 && !settings.allowNegativeStock && ['retail', 'pharmacy'].includes(settings.businessMode)) {
-          throw new Error(`Insufficient stock for "${prod.name}". Available: ${cur} ${prod.unit}, Requested: ${line.qty}`);
+        // Convert line quantity from line.saleUnit to product's base salesUnit when a valid conversion exists
+        const baseUnit = prod.salesUnit || prod.unit || 'pcs';
+        const lineUnit = line.saleUnit || line.unit || baseUnit;
+        let deductQty = line.qty;
+        if (lineUnit.toLowerCase() !== baseUnit.toLowerCase() && window.SPT.ErpUnits) {
+          const converted = window.SPT.ErpUnits.convertQty(line.qty, lineUnit, baseUnit, prod);
+          if (converted === null) {
+            throw new Error(`No valid conversion factor from "${lineUnit}" to "${baseUnit}" for "${prod.name}".`);
+          }
+          deductQty = converted;
         }
-        prodUpdates.set(prod.id, { ...prod, currentStock: nextQty, updatedAt: Date.now() });
-        movementRecords.push({
-          id: Utils.generateId('emov'),
-          productId: prod.id,
-          productName: prod.name,
-          type: 'sale',
-          qtyChange: -line.qty,
-          prevQty: cur,
-          newQty: nextQty,
-          referenceId: '', // filled below with invoiceId
-          reason: 'Invoice Sale',
-          notes: line.batchNumber ? `Batch: ${line.batchNumber}` : '',
-          createdAt: Date.now()
-        });
+
+        const allowNeg = prod.allowNegativeStock !== undefined ? Boolean(prod.allowNegativeStock) : settings.allowNegativeStock;
+        const workingProd = prodUpdates.has(prod.id) ? prodUpdates.get(prod.id) : { ...prod, variations: (prod.variations || []).map((v) => ({ ...v })) };
+
+        if (line.variationId && Array.isArray(workingProd.variations)) {
+          const vObj = workingProd.variations.find((v) => v.id === line.variationId);
+          if (vObj) {
+            const curV = Number(vObj.currentStock || 0);
+            const nextV = Math.round((curV - deductQty + Number.EPSILON) * 10000) / 10000;
+            if (nextV < 0 && !allowNeg && ['retail', 'pharmacy'].includes(settings.businessMode)) {
+              throw new Error(`Insufficient stock for "${prod.name} (${vObj.label})". Available: ${curV}, Requested: ${deductQty}`);
+            }
+            vObj.currentStock = nextV;
+            workingProd.currentStock = workingProd.variations.reduce((sum, vv) => sum + Number(vv.currentStock || 0), 0);
+            workingProd.updatedAt = Date.now();
+            prodUpdates.set(prod.id, workingProd);
+            movementRecords.push({
+              id: Utils.generateId('emov'),
+              productId: prod.id,
+              productName: `${prod.name} (${vObj.label})`,
+              type: 'sale',
+              qtyChange: -deductQty,
+              prevQty: curV,
+              newQty: nextV,
+              referenceId: '',
+              reason: 'Invoice Sale (Variation)',
+              notes: line.batchNumber ? `Batch: ${line.batchNumber}` : '',
+              createdAt: Date.now()
+            });
+          }
+        } else {
+          const cur = Number(workingProd.currentStock || 0);
+          const nextQty = Math.round((cur - deductQty + Number.EPSILON) * 10000) / 10000;
+          if (nextQty < 0 && !allowNeg && ['retail', 'pharmacy'].includes(settings.businessMode)) {
+            throw new Error(`Insufficient stock for "${prod.name}". Available: ${cur} ${baseUnit}, Requested: ${deductQty} ${baseUnit}`);
+          }
+          workingProd.currentStock = nextQty;
+          workingProd.updatedAt = Date.now();
+          prodUpdates.set(prod.id, workingProd);
+          movementRecords.push({
+            id: Utils.generateId('emov'),
+            productId: prod.id,
+            productName: prod.name,
+            type: 'sale',
+            qtyChange: -deductQty,
+            prevQty: cur,
+            newQty: nextQty,
+            referenceId: '',
+            reason: 'Invoice Sale',
+            notes: `${line.qty} ${lineUnit}${line.batchNumber ? ` • Batch: ${line.batchNumber}` : ''}`,
+            createdAt: Date.now()
+          });
+        }
       }
 
       if (line.batchId) {
@@ -731,15 +820,22 @@ window.SPT.ErpStore = (() => {
 
       const prod = products.find((p) => p.id === it.productId);
       if (prod) {
+        const baseUnit = prod.salesUnit || prod.unit || 'pcs';
+        const purUnit = it.purchaseUnit || prod.purchaseUnit || baseUnit;
+        let addQty = qty;
+        if (purUnit.toLowerCase() !== baseUnit.toLowerCase() && window.SPT.ErpUnits) {
+          const conv = window.SPT.ErpUnits.convertQty(qty, purUnit, baseUnit, prod);
+          if (conv !== null) addQty = conv;
+        }
         const prev = Number(prod.currentStock || 0);
-        const next = ErpTax.round2(prev + qty);
+        const next = Math.round((prev + addQty + Number.EPSILON) * 10000) / 10000;
         prodUpdates.push({ ...prod, currentStock: next, purchasePrice: price || prod.purchasePrice, updatedAt: now });
         movRecords.push({
           id: Utils.generateId('emov'),
           productId: prod.id,
           productName: prod.name,
           type: 'purchase',
-          qtyChange: qty,
+          qtyChange: addQty,
           prevQty: prev,
           newQty: next,
           referenceId: pId,
@@ -908,6 +1004,38 @@ window.SPT.ErpStore = (() => {
     return rec;
   }
 
+  // ---- Draft Invoices ----
+  async function saveDraftInvoice(payload) {
+    const now = Date.now();
+    const rec = {
+      id: payload.id || Utils.generateId('edraft'),
+      invoiceNumber: payload.invoiceNumber || `DRAFT-${String(invoices.filter((i) => i.status === 'draft').length + 1).padStart(3, '0')}`,
+      date: payload.date || new Date().toISOString().slice(0, 10),
+      status: 'draft',
+      businessMode: settings.businessMode,
+      customerId: payload.customerId || '',
+      customerSnapshot: payload.customerSnapshot || { name: 'Walk-in Customer' },
+      taxMode: payload.taxMode || settings.taxMode,
+      placeOfSupply: payload.placeOfSupply || settings.state,
+      items: payload.items || [],
+      invoiceDiscountType: payload.invoiceDiscountType || 'flat',
+      invoiceDiscountValue: payload.invoiceDiscountValue || 0,
+      grandTotal: payload.grandTotal || 0,
+      modeMeta: payload.modeMeta || {},
+      layout: payload.layout || settings.defaultLayout,
+      createdAt: payload.createdAt || now,
+      updatedAt: now
+    };
+    await DB.put(DB.STORES.ERP_INVOICES, rec);
+    await reload();
+    return rec;
+  }
+
+  async function deleteDraftInvoice(id) {
+    await DB.remove(DB.STORES.ERP_INVOICES, id);
+    await reload();
+  }
+
   return {
     BUSINESS_MODES,
     SUPPORTED_UNITS,
@@ -917,6 +1045,8 @@ window.SPT.ErpStore = (() => {
     reload,
     getSettings,
     saveSettings,
+    addCustomUnit,
+    findProductByBarcodeOrSku,
     formatMoney,
     generateNextInvoiceNumber,
     getCategories: () => categories,
@@ -944,6 +1074,8 @@ window.SPT.ErpStore = (() => {
     getJobs: () => jobs,
     saveServiceJob,
     completeSale,
+    saveDraftInvoice,
+    deleteDraftInvoice,
     recordAdditionalPayment,
     cancelInvoice,
     completePurchase,

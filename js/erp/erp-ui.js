@@ -6,10 +6,12 @@ window.SPT = window.SPT || {};
 window.SPT.ErpUi = (() => {
   'use strict';
 
-  const { Utils, ErpStore, ErpPos, ErpReports, ErpInvoicePrint, ErpCsv } = window.SPT;
+  const { Utils, ErpStore, ErpPos, ErpReports, ErpInvoicePrint, ErpCsv, ErpUnits, ErpBarcode } = window.SPT;
 
   let activeSection = 'dashboard';
   let editingProductId = '';
+  let prefillBarcode = '';
+  let draftVariations = [];
   let editingCustomerId = '';
   let editingSupplierId = '';
   let csvImportState = null;
@@ -25,6 +27,7 @@ window.SPT.ErpUi = (() => {
       ...(mode === 'service' ? [{ id: 'jobs', label: 'Service Jobs', icon: 'bi-wrench-adjustable' }] : []),
       { id: 'invoices', label: 'Invoice History', icon: 'bi-receipt-cutoff' },
       { id: 'products', label: 'Products & Services', icon: 'bi-box-seam' },
+      { id: 'barcodes', label: 'Barcode Labels', icon: 'bi-upc-scan' },
       { id: 'categories', label: 'Categories', icon: 'bi-tags' },
       { id: 'inventory', label: 'Inventory', icon: 'bi-boxes' },
       { id: 'customers', label: 'Customers', icon: 'bi-people' },
@@ -92,6 +95,7 @@ window.SPT.ErpUi = (() => {
       case 'jobs': renderJobsSection(body); break;
       case 'invoices': renderInvoicesSection(body); break;
       case 'products': renderProductsSection(body); break;
+      case 'barcodes': renderBarcodesSection(body); break;
       case 'categories': renderCategoriesSection(body); break;
       case 'inventory': renderInventorySection(body); break;
       case 'customers': renderCustomersSection(body); break;
@@ -146,17 +150,35 @@ window.SPT.ErpUi = (() => {
           <td><span class="badge bg-secondary-subtle text-secondary">${Utils.escapeHtml(inv.businessMode)}</span></td>
           <td class="text-end fw-semibold">${fmt(inv.grandTotal)}</td>
           <td class="text-end ${inv.pendingBalance > 0 ? 'text-danger fw-bold' : ''}">${fmt(inv.pendingBalance)}</td>
-          <td><span class="badge ${inv.status === 'cancelled' ? 'bg-danger' : (inv.paymentStatus === 'Paid' ? 'bg-success' : 'bg-warning text-dark')}">${inv.status === 'cancelled' ? 'Cancelled' : inv.paymentStatus}</span></td>
+          <td><span class="badge ${inv.status === 'cancelled' ? 'bg-danger' : (inv.status === 'draft' ? 'bg-secondary' : (inv.paymentStatus === 'Paid' ? 'bg-success' : 'bg-warning text-dark'))}">${inv.status === 'cancelled' ? 'Cancelled' : (inv.status === 'draft' ? 'Draft' : inv.paymentStatus)}</span></td>
           <td>
             <div class="btn-group btn-group-sm">
-              <button type="button" class="btn btn-outline-primary" data-inv-view="${inv.id}" title="Preview / Print / PDF / WA"><i class="bi bi-eye"></i></button>
-              ${inv.pendingBalance > 0 && inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-success" data-inv-pay="${inv.id}" title="Collect Payment"><i class="bi bi-cash"></i></button>` : ''}
-              ${inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-danger" data-inv-cancel="${inv.id}" title="Cancel / Reverse"><i class="bi bi-x-circle"></i></button>` : ''}
+              ${inv.status === 'draft' ? `
+                <button type="button" class="btn btn-outline-primary" data-inv-draft-edit="${inv.id}" title="Edit Draft"><i class="bi bi-pencil"></i></button>
+                <button type="button" class="btn btn-outline-danger" data-inv-draft-del="${inv.id}" title="Delete Draft"><i class="bi bi-trash"></i></button>
+              ` : `
+                <button type="button" class="btn btn-outline-primary" data-inv-view="${inv.id}" title="Preview / Print / PDF / WA"><i class="bi bi-eye"></i></button>
+                ${inv.pendingBalance > 0 && inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-success" data-inv-pay="${inv.id}" title="Collect Payment"><i class="bi bi-cash"></i></button>` : ''}
+                ${inv.status !== 'cancelled' ? `<button type="button" class="btn btn-outline-danger" data-inv-cancel="${inv.id}" title="Cancel / Return"><i class="bi bi-x-circle"></i></button>` : ''}
+              `}
             </div>
           </td>
         </tr>
       `).join('');
 
+      tbody.querySelectorAll('[data-inv-draft-edit]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const d = invs.find((x) => x.id === b.getAttribute('data-inv-draft-edit'));
+          if (d) { ErpPos.loadDraftIntoPos(d); activeSection = 'pos'; renderErpView(); }
+        });
+      });
+      tbody.querySelectorAll('[data-inv-draft-del]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await ErpStore.deleteDraftInvoice(b.getAttribute('data-inv-draft-del'));
+          Utils.showToast('Draft deleted', 'info');
+          renderErpView();
+        });
+      });
       tbody.querySelectorAll('[data-inv-view]').forEach((b) => {
         b.addEventListener('click', () => {
           const inv = invs.find((x) => x.id === b.getAttribute('data-inv-view'));
@@ -193,53 +215,111 @@ window.SPT.ErpUi = (() => {
     body.querySelector('#erpInvHistSearch')?.addEventListener('input', (e) => draw(e.target.value));
   }
 
-  // ---- PRODUCTS & SERVICES (+ Pharmacy Batches) ----
+  // ---- PRODUCTS & SERVICES (Universal Types, Units, Conversions, Variations & Barcodes) ----
   function renderProductsSection(body) {
     const prods = ErpStore.getProducts();
     const cats = ErpStore.getCategories();
     const s = ErpStore.getSettings();
     const editing = prods.find((p) => p.id === editingProductId) || null;
+    if (editing && draftVariations.length === 0 && Array.isArray(editing.variations)) {
+      draftVariations = editing.variations.map((v) => ({ ...v }));
+    }
     const fmt = (n) => ErpStore.formatMoney(n);
+    const allUnits = ErpUnits.getAllUnits(s.customUnits || []);
+    const pType = editing?.productType || (s.businessMode === 'service' ? 'service' : (s.businessMode === 'pharmacy' ? 'batch' : 'simple'));
+    const pTypeMeta = ErpUnits.PRODUCT_TYPES[pType] || ErpUnits.PRODUCT_TYPES.simple;
+    const initBarcode = editing ? (editing.barcode || '') : prefillBarcode;
 
     body.innerHTML = `
       <div class="row g-3">
         <div class="col-12 col-lg-5">
           <div class="spt-card p-3">
-            <h6 class="fw-bold mb-2">${editing ? 'Edit Product / Service' : 'Add Product / Service'}</h6>
+            <h6 class="fw-bold mb-2">${editing ? 'Edit Product / Service' : 'Register Product / Service'}</h6>
             <div class="row g-2 small">
+              <div class="col-12">
+                <label class="form-label mb-0 fw-semibold">Product / Service Type</label>
+                <select class="form-select form-select-sm" id="epType">
+                  ${Object.values(ErpUnits.PRODUCT_TYPES).map((t) => `<option value="${t.id}" ${pType === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
+                </select>
+              </div>
               <div class="col-12"><label class="form-label mb-0 fw-semibold">Name *</label><input type="text" class="form-control form-control-sm" id="epName" value="${Utils.escapeHtml(editing?.name || '')}"></div>
               <div class="col-6"><label class="form-label mb-0 fw-semibold">SKU / Code</label><input type="text" class="form-control form-control-sm" id="epSku" value="${Utils.escapeHtml(editing?.sku || '')}"></div>
-              <div class="col-6"><label class="form-label mb-0 fw-semibold">Barcode</label><input type="text" class="form-control form-control-sm" id="epBar" value="${Utils.escapeHtml(editing?.barcode || '')}"></div>
               <div class="col-6"><label class="form-label mb-0 fw-semibold">HSN / SAC</label><input type="text" class="form-control form-control-sm" id="epHsn" value="${Utils.escapeHtml(editing?.hsnSac || '')}"></div>
+
+              <div class="col-12">
+                <label class="form-label mb-0 fw-semibold">Barcode</label>
+                <div class="input-group input-group-sm">
+                  <input type="text" class="form-control" id="epBar" value="${Utils.escapeHtml(initBarcode)}" placeholder="Scan or generate internal barcode...">
+                  <button type="button" class="btn btn-outline-primary" id="epGenEanBtn" title="Generate Internal EAN-13">EAN-13</button>
+                  <button type="button" class="btn btn-outline-secondary" id="epGenC128Btn" title="Generate Code 128">C128</button>
+                </div>
+                <div id="epBarPreview" class="mt-1 p-2 rounded border bg-white text-center d-none"></div>
+              </div>
+
               <div class="col-6"><label class="form-label mb-0 fw-semibold">Category</label>
                 <input type="text" list="epCatList" class="form-control form-control-sm" id="epCat" value="${Utils.escapeHtml(editing?.category || 'General')}">
                 <datalist id="epCatList">${cats.map((c) => `<option value="${Utils.escapeHtml(c.name)}">`).join('')}</datalist>
               </div>
-              <div class="col-4"><label class="form-label mb-0 fw-semibold">Unit</label>
-                <input type="text" list="epUnitList" class="form-control form-control-sm" id="epUnit" value="${Utils.escapeHtml(editing?.unit || 'pcs')}">
-                <datalist id="epUnitList">${ErpStore.SUPPORTED_UNITS.map((u) => `<option value="${u}">`).join('')}</datalist>
-              </div>
-              <div class="col-4"><label class="form-label mb-0 fw-semibold">Tax %</label><input type="number" step="any" class="form-control form-control-sm" id="epTax" value="${editing ? editing.taxRate : 18}"></div>
-              <div class="col-4"><label class="form-label mb-0 fw-semibold">Purchase Price</label><input type="number" step="any" class="form-control form-control-sm" id="epPur" value="${editing ? editing.purchasePrice : 0}"></div>
-              <div class="col-6"><label class="form-label mb-0 fw-semibold">Selling Price *</label><input type="number" step="any" class="form-control form-control-sm" id="epSel" value="${editing ? editing.sellingPrice : 0}"></div>
-              <div class="col-6"><label class="form-label mb-0 fw-semibold">Wholesale Price</label><input type="number" step="any" class="form-control form-control-sm" id="epWho" value="${editing ? editing.wholesalePrice : 0}"></div>
-              <div class="col-4"><label class="form-label mb-0 fw-semibold">Opening Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epOpen" value="${editing ? editing.openingStock : 0}" ${editing ? 'disabled' : ''}></div>
-              <div class="col-4"><label class="form-label mb-0 fw-semibold">Min Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epMin" value="${editing ? editing.minStock : 5}"></div>
-              <div class="col-4 d-flex align-items-end">
-                <div class="form-check form-switch mb-1">
-                  <input class="form-check-input" type="checkbox" id="epTrack" ${(editing ? editing.trackStock : s.trackStockDefault) ? 'checked' : ''}>
-                  <label class="form-check-label">Track Stock</label>
+              <div class="col-6">
+                <label class="form-label mb-0 fw-semibold">Sales Unit</label>
+                <div class="input-group input-group-sm">
+                  <select class="form-select" id="epUnit">
+                    ${allUnits.map((u) => `<option value="${Utils.escapeHtml(u.unit)}" ${(editing?.salesUnit || editing?.unit || pTypeMeta.defaultUnit || 'pcs') === u.unit ? 'selected' : ''}>${Utils.escapeHtml(u.unit)} (${u.group})</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn btn-outline-secondary" id="epAddUnitBtn" title="Add Custom Unit">+</button>
                 </div>
               </div>
-              <div class="col-12"><label class="form-label mb-0 fw-semibold">Description</label><input type="text" class="form-control form-control-sm" id="epDesc" value="${Utils.escapeHtml(editing?.description || '')}"></div>
+
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Selling Price *</label><input type="number" step="any" class="form-control form-control-sm" id="epSel" value="${editing ? editing.sellingPrice : 0}"></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Wholesale</label><input type="number" step="any" class="form-control form-control-sm" id="epWho" value="${editing ? editing.wholesalePrice : 0}"></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Tax %</label><input type="number" step="any" class="form-control form-control-sm" id="epTax" value="${editing ? editing.taxRate : 18}"></div>
+
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Purchase Price</label><input type="number" step="any" class="form-control form-control-sm" id="epPur" value="${editing ? editing.purchasePrice : 0}"></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Opening Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epOpen" value="${editing ? editing.openingStock : 0}" ${editing ? 'disabled' : ''}></div>
+              <div class="col-4"><label class="form-label mb-0 fw-semibold">Min Stock</label><input type="number" step="any" class="form-control form-control-sm" id="epMin" value="${editing ? editing.minStock : 5}"></div>
+
+              <!-- Purchase/Sales Unit Conversion -->
+              <div class="col-12 p-2 rounded bg-body-tertiary border" id="epConvBox">
+                <div class="fw-semibold mb-1">Unit Conversion (Optional — e.g. 1 carton = 24 pcs)</div>
+                <div class="row g-1">
+                  <div class="col-5">
+                    <select class="form-select form-select-sm" id="epPurUnit">
+                      ${allUnits.map((u) => `<option value="${Utils.escapeHtml(u.unit)}" ${(editing?.purchaseUnit || editing?.unit || 'pcs') === u.unit ? 'selected' : ''}>Buy: ${Utils.escapeHtml(u.unit)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="col-3"><input type="number" step="any" min="1" class="form-control form-control-sm" id="epConvFactor" value="${editing?.conversionFactor || 1}" title="How many sales units per 1 purchase unit"></div>
+                  <div class="col-4"><input type="number" min="0" max="4" class="form-control form-control-sm" id="epPrec" value="${editing?.decimalPrecision ?? pTypeMeta.defaultPrecision ?? 2}" title="Decimal precision"></div>
+                </div>
+              </div>
+
+              <!-- Variations Builder (Sizes/Colors) -->
+              <div class="col-12 p-2 rounded bg-body-tertiary border ${pType === 'variable' ? '' : 'd-none'}" id="epVarBox">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="fw-semibold">Product Variations (Size / Color)</span>
+                  <button type="button" class="btn btn-sm btn-outline-primary py-0" id="epAddVarBtn">+ Add Variant</button>
+                </div>
+                <div id="epVarList" class="d-flex flex-column gap-1"></div>
+              </div>
+
+              <div class="col-12 d-flex flex-wrap gap-3 mt-1">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="epTrack" ${(editing ? editing.trackStock : pTypeMeta.trackStock) ? 'checked' : ''}>
+                  <label class="form-check-label">Track Stock</label>
+                </div>
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="epFrac" ${(editing ? editing.allowFractional !== false : true) ? 'checked' : ''}>
+                  <label class="form-check-label">Allow Decimals</label>
+                </div>
+              </div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="epDesc" placeholder="Description / Notes" value="${Utils.escapeHtml(editing?.description || '')}"></div>
             </div>
             <div class="d-flex gap-2 mt-3">
-              <button type="button" class="btn btn-primary btn-sm flex-fill" id="epSaveBtn">${editing ? 'Update Product' : 'Add Product'}</button>
+              <button type="button" class="btn btn-primary btn-sm flex-fill" id="epSaveBtn">${editing ? 'Update Product' : 'Save Product'}</button>
               ${editing ? '<button type="button" class="btn btn-outline-secondary btn-sm" id="epCancelEditBtn">Cancel</button>' : ''}
             </div>
           </div>
 
-          ${s.businessMode === 'pharmacy' ? `
+          ${s.businessMode === 'pharmacy' || pType === 'batch' ? `
             <div class="spt-card p-3 mt-3">
               <h6 class="fw-bold mb-2"><i class="bi bi-capsule text-success me-1"></i>Add Medicine Batch</h6>
               <div class="row g-2 small">
@@ -260,9 +340,9 @@ window.SPT.ErpUi = (() => {
               <h6 class="fw-bold mb-0">Catalog (${prods.length})</h6>
               <input type="search" class="form-control form-control-sm" id="epSearch" placeholder="Search name, SKU, barcode..." style="max-width:220px;">
             </div>
-            <div class="table-responsive" style="max-height:520px;overflow-y:auto;">
+            <div class="table-responsive" style="max-height:560px;overflow-y:auto;">
               <table class="table table-sm table-hover align-middle small mb-0">
-                <thead class="table-light sticky-top"><tr><th>Product</th><th>SKU</th><th class="text-end">Price</th><th class="text-end">Tax</th><th class="text-end">Stock</th><th>Actions</th></tr></thead>
+                <thead class="table-light sticky-top"><tr><th>Product</th><th>SKU / Barcode</th><th class="text-end">Price</th><th class="text-end">Tax</th><th class="text-end">Stock</th><th>Actions</th></tr></thead>
                 <tbody id="epRows"></tbody>
               </table>
             </div>
@@ -270,6 +350,87 @@ window.SPT.ErpUi = (() => {
         </div>
       </div>
     `;
+
+    const renderVarList = () => {
+      const box = body.querySelector('#epVarList');
+      if (!box) return;
+      box.innerHTML = draftVariations.length === 0
+        ? '<div class="text-muted" style="font-size:0.75rem;">Click + Add Variant for S/M/L/Colors.</div>'
+        : draftVariations.map((v, idx) => `
+          <div class="row g-1 align-items-center">
+            <div class="col-3"><input type="text" class="form-control form-control-sm ep-var-f" data-vi="${idx}" data-vf="label" placeholder="Size/Color" value="${Utils.escapeHtml(v.label || '')}"></div>
+            <div class="col-3"><input type="text" class="form-control form-control-sm ep-var-f" data-vi="${idx}" data-vf="barcode" placeholder="Barcode" value="${Utils.escapeHtml(v.barcode || '')}"></div>
+            <div class="col-2"><input type="number" step="any" class="form-control form-control-sm ep-var-f" data-vi="${idx}" data-vf="sellingPrice" placeholder="Price" value="${v.sellingPrice || 0}"></div>
+            <div class="col-2"><input type="number" step="any" class="form-control form-control-sm ep-var-f" data-vi="${idx}" data-vf="currentStock" placeholder="Stock" value="${v.currentStock || 0}"></div>
+            <div class="col-2 d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 ep-var-gen" data-vi="${idx}" title="Gen Barcode"><i class="bi bi-upc"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 ep-var-del" data-vi="${idx}"><i class="bi bi-x"></i></button>
+            </div>
+          </div>
+        `).join('');
+      box.querySelectorAll('.ep-var-f').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const i = Number(inp.getAttribute('data-vi'));
+          const f = inp.getAttribute('data-vf');
+          draftVariations[i][f] = f === 'sellingPrice' || f === 'currentStock' ? Number(inp.value) || 0 : inp.value;
+        });
+      });
+      box.querySelectorAll('.ep-var-gen').forEach((b) => b.addEventListener('click', () => {
+        const i = Number(b.getAttribute('data-vi'));
+        draftVariations[i].barcode = ErpBarcode.generateInternalBarcode('EAN13');
+        renderVarList();
+      }));
+      box.querySelectorAll('.ep-var-del').forEach((b) => b.addEventListener('click', () => {
+        draftVariations.splice(Number(b.getAttribute('data-vi')), 1);
+        renderVarList();
+      }));
+    };
+    renderVarList();
+
+    const updateBarcodePreview = () => {
+      const code = body.querySelector('#epBar')?.value || '';
+      const prev = body.querySelector('#epBarPreview');
+      if (!prev) return;
+      if (code.trim()) {
+        prev.classList.remove('d-none');
+        ErpBarcode.renderBarcodeInto(prev, code.trim(), /^\d{13}$/.test(code.trim()) ? 'EAN13' : 'CODE128', { height: 38 });
+      } else {
+        prev.classList.add('d-none');
+      }
+    };
+    updateBarcodePreview();
+
+    body.querySelector('#epBar')?.addEventListener('input', updateBarcodePreview);
+    body.querySelector('#epGenEanBtn')?.addEventListener('click', () => {
+      body.querySelector('#epBar').value = ErpBarcode.generateInternalBarcode('EAN13');
+      updateBarcodePreview();
+    });
+    body.querySelector('#epGenC128Btn')?.addEventListener('click', () => {
+      body.querySelector('#epBar').value = ErpBarcode.generateInternalBarcode('CODE128', body.querySelector('#epSku').value);
+      updateBarcodePreview();
+    });
+
+    body.querySelector('#epType')?.addEventListener('change', (e) => {
+      const meta = ErpUnits.PRODUCT_TYPES[e.target.value];
+      if (!meta) return;
+      body.querySelector('#epTrack').checked = meta.trackStock;
+      if (meta.defaultUnit) body.querySelector('#epUnit').value = meta.defaultUnit;
+      if (meta.defaultPrecision !== undefined) body.querySelector('#epPrec').value = meta.defaultPrecision;
+      body.querySelector('#epVarBox')?.classList.toggle('d-none', e.target.value !== 'variable');
+    });
+
+    body.querySelector('#epAddVarBtn')?.addEventListener('click', () => {
+      draftVariations.push({ id: Utils.generateId('evar'), label: '', sku: '', barcode: ErpBarcode.generateInternalBarcode('EAN13'), sellingPrice: Number(body.querySelector('#epSel').value) || 0, currentStock: 0 });
+      renderVarList();
+    });
+
+    body.querySelector('#epAddUnitBtn')?.addEventListener('click', async () => {
+      const u = window.prompt('Enter Custom Unit Name (e.g. plate, jar, sheet):');
+      if (!u || !u.trim()) return;
+      await ErpStore.addCustomUnit(u.trim());
+      Utils.showToast(`Custom unit "${u.trim()}" added`, 'success');
+      renderErpView();
+    });
 
     const draw = (q = '') => {
       const filtered = q.trim()
@@ -280,11 +441,14 @@ window.SPT.ErpUi = (() => {
         ? '<tr><td colspan="6" class="text-center text-muted py-4">No products added yet.</td></tr>'
         : filtered.map((p) => `
           <tr class="${p.active === false ? 'opacity-50' : ''}">
-            <td><div class="fw-semibold">${Utils.escapeHtml(p.name)}</div><div class="text-muted" style="font-size:0.72rem;">${Utils.escapeHtml(p.category)} • ${Utils.escapeHtml(p.unit)}</div></td>
-            <td>${Utils.escapeHtml(p.sku)}</td>
+            <td>
+              <div class="fw-semibold">${Utils.escapeHtml(p.name)}</div>
+              <div class="text-muted" style="font-size:0.72rem;">${Utils.escapeHtml(p.category)} • ${Utils.escapeHtml(p.salesUnit || p.unit)}${p.variations?.length ? ` • ${p.variations.length} vars` : ''}</div>
+            </td>
+            <td><div>${Utils.escapeHtml(p.sku)}</div><div class="text-muted" style="font-size:0.7rem;">${Utils.escapeHtml(p.barcode || '')}</div></td>
             <td class="text-end fw-semibold">${fmt(p.sellingPrice)}</td>
             <td class="text-end">${p.taxRate}%</td>
-            <td class="text-end">${p.trackStock ? `${p.currentStock}` : '<span class="text-muted">N/A</span>'}</td>
+            <td class="text-end">${p.trackStock ? Utils.escapeHtml(ErpUnits.formatStockDisplay(p.currentStock, p)) : '<span class="text-muted">N/A</span>'}</td>
             <td>
               <div class="btn-group btn-group-sm">
                 <button type="button" class="btn btn-outline-primary" data-ep-edit="${p.id}" title="Edit"><i class="bi bi-pencil"></i></button>
@@ -295,11 +459,15 @@ window.SPT.ErpUi = (() => {
           </tr>
         `).join('');
 
-      tbody.querySelectorAll('[data-ep-edit]').forEach((b) => b.addEventListener('click', () => { editingProductId = b.getAttribute('data-ep-edit'); renderErpView(); }));
+      tbody.querySelectorAll('[data-ep-edit]').forEach((b) => b.addEventListener('click', () => {
+        editingProductId = b.getAttribute('data-ep-edit');
+        draftVariations = [];
+        renderErpView();
+      }));
       tbody.querySelectorAll('[data-ep-dup]').forEach((b) => b.addEventListener('click', async () => {
         const src = prods.find((x) => x.id === b.getAttribute('data-ep-dup'));
         if (!src) return;
-        await ErpStore.saveProduct({ ...src, id: undefined, name: `${src.name} (Copy)`, sku: `${src.sku}-COPY` });
+        await ErpStore.saveProduct({ ...src, id: undefined, name: `${src.name} (Copy)`, sku: `${src.sku}-COPY`, barcode: '' });
         Utils.showToast('Product duplicated', 'success');
         renderErpView();
       }));
@@ -307,33 +475,53 @@ window.SPT.ErpUi = (() => {
         const res = await ErpStore.deleteProduct(b.getAttribute('data-ep-del'));
         Utils.showToast(res.archived ? 'Product archived (used in invoices)' : 'Product deleted', 'info');
         editingProductId = '';
+        draftVariations = [];
         renderErpView();
       }));
     };
 
     draw('');
     body.querySelector('#epSearch')?.addEventListener('input', (e) => draw(e.target.value));
-    body.querySelector('#epCancelEditBtn')?.addEventListener('click', () => { editingProductId = ''; renderErpView(); });
+    body.querySelector('#epCancelEditBtn')?.addEventListener('click', () => { editingProductId = ''; prefillBarcode = ''; draftVariations = []; renderErpView(); });
     body.querySelector('#epSaveBtn')?.addEventListener('click', async () => {
       try {
+        const barcodeVal = body.querySelector('#epBar').value.trim();
+        if (barcodeVal && ErpBarcode.isBarcodeDuplicate(barcodeVal, editing?.id || '')) {
+          return Utils.showToast(`Barcode "${barcodeVal}" is already assigned to another product.`, 'error');
+        }
+        const selectedType = body.querySelector('#epType').value;
+        const unitVal = body.querySelector('#epUnit').value;
+        const varsToSave = selectedType === 'variable' ? draftVariations.filter((v) => v.label.trim()) : [];
+        const varStockTotal = varsToSave.reduce((sum, v) => sum + (Number(v.currentStock) || 0), 0);
+
         await ErpStore.saveProduct({
           ...(editing || {}),
+          productType: selectedType,
           name: body.querySelector('#epName').value,
           sku: body.querySelector('#epSku').value,
-          barcode: body.querySelector('#epBar').value,
+          barcode: barcodeVal,
           hsnSac: body.querySelector('#epHsn').value,
           category: body.querySelector('#epCat').value,
-          unit: body.querySelector('#epUnit').value,
+          unit: unitVal,
+          salesUnit: unitVal,
+          purchaseUnit: body.querySelector('#epPurUnit').value || unitVal,
+          conversionFactor: Math.max(1, Number(body.querySelector('#epConvFactor').value) || 1),
+          decimalPrecision: Number(body.querySelector('#epPrec').value) || 0,
+          allowFractional: body.querySelector('#epFrac').checked,
+          variations: varsToSave,
           taxRate: Number(body.querySelector('#epTax').value),
           purchasePrice: Number(body.querySelector('#epPur').value),
           sellingPrice: Number(body.querySelector('#epSel').value),
           wholesalePrice: Number(body.querySelector('#epWho').value),
-          openingStock: Number(body.querySelector('#epOpen').value),
+          openingStock: varsToSave.length ? varStockTotal : Number(body.querySelector('#epOpen').value),
+          currentStock: varsToSave.length ? varStockTotal : (editing ? editing.currentStock : Number(body.querySelector('#epOpen').value)),
           minStock: Number(body.querySelector('#epMin').value),
           trackStock: body.querySelector('#epTrack').checked,
           description: body.querySelector('#epDesc').value
         });
         editingProductId = '';
+        prefillBarcode = '';
+        draftVariations = [];
         Utils.showToast('Product saved', 'success');
         renderErpView();
       } catch (err) {
@@ -355,6 +543,117 @@ window.SPT.ErpUi = (() => {
       } catch (err) {
         Utils.showToast(err.message, 'error');
       }
+    });
+  }
+
+  // ---- BARCODE GENERATOR & LABEL PRINTER ----
+  function renderBarcodesSection(body) {
+    const prods = ErpStore.getProducts().filter((p) => p.active !== false);
+    const fmt = (n) => ErpStore.formatMoney(n);
+    body.innerHTML = `
+      <div class="row g-3">
+        <div class="col-12 col-lg-5">
+          <div class="spt-card p-3">
+            <h6 class="fw-bold mb-2"><i class="bi bi-upc-scan text-primary me-1"></i>Barcode Generator &amp; Preview</h6>
+            <div class="row g-2 small">
+              <div class="col-12">
+                <label class="form-label mb-0 fw-semibold">Format</label>
+                <select class="form-select form-select-sm" id="bcFmt">
+                  ${ErpBarcode.SUPPORTED_FORMATS.map((f) => `<option value="${f.id}">${f.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label mb-0 fw-semibold">Barcode Value</label>
+                <div class="input-group input-group-sm">
+                  <input type="text" class="form-control" id="bcVal" value="${prods[0]?.barcode || '2001234567893'}">
+                  <button type="button" class="btn btn-outline-primary" id="bcGenBtn">Auto Generate</button>
+                </div>
+              </div>
+            </div>
+            <div id="bcPreviewBox" class="mt-3 p-3 rounded border bg-white text-center"></div>
+            <div class="d-flex gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-outline-primary flex-fill" id="bcDlPngBtn"><i class="bi bi-download me-1"></i>Download PNG</button>
+              <button type="button" class="btn btn-sm btn-primary flex-fill" id="bcPrintSingleBtn"><i class="bi bi-printer me-1"></i>Print Single Label</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-lg-7">
+          <div class="spt-card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h6 class="fw-bold mb-0">Multi-Label Barcode Sheet Printer</h6>
+              <div class="d-flex flex-wrap gap-2 align-items-center small">
+                <select class="form-select form-select-sm" id="bcLblSize" style="width:auto;">
+                  <option value="50x25">50 × 25 mm</option>
+                  <option value="38x25">38 × 25 mm</option>
+                  <option value="a4-grid">A4 Sheet Grid</option>
+                </select>
+                <label class="form-check-label"><input type="checkbox" class="form-check-input" id="bcOptName" checked> Name</label>
+                <label class="form-check-label"><input type="checkbox" class="form-check-input" id="bcOptSku" checked> SKU</label>
+                <label class="form-check-label"><input type="checkbox" class="form-check-input" id="bcOptPrice" checked> Price</label>
+              </div>
+            </div>
+            <div class="table-responsive" style="max-height:360px;overflow-y:auto;">
+              <table class="table table-sm align-middle small mb-0">
+                <thead class="table-light sticky-top"><tr><th>Select</th><th>Product</th><th>Barcode</th><th class="text-end">Price</th><th style="width:70px;">Copies</th></tr></thead>
+                <tbody>
+                  ${prods.length === 0 ? '<tr><td colspan="5" class="text-center text-muted py-3">Add products first to print barcode sheets.</td></tr>' : prods.map((p) => `
+                    <tr>
+                      <td><input type="checkbox" class="form-check-input bc-sel" data-id="${p.id}" ${p.barcode ? '' : 'disabled'}></td>
+                      <td>${Utils.escapeHtml(p.name)}</td>
+                      <td>${p.barcode ? Utils.escapeHtml(p.barcode) : '<span class="text-muted">No barcode</span>'}</td>
+                      <td class="text-end">${fmt(p.sellingPrice)}</td>
+                      <td><input type="number" min="1" max="200" class="form-control form-control-sm bc-copies" data-id="${p.id}" value="1"></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-success btn-sm mt-3" id="bcPrintSheetBtn"><i class="bi bi-printer me-1"></i>Print Selected Label Sheet</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const drawPreview = () => {
+      ErpBarcode.renderBarcodeInto(body.querySelector('#bcPreviewBox'), body.querySelector('#bcVal').value, body.querySelector('#bcFmt').value);
+    };
+    drawPreview();
+    body.querySelector('#bcVal')?.addEventListener('input', drawPreview);
+    body.querySelector('#bcFmt')?.addEventListener('change', drawPreview);
+    body.querySelector('#bcGenBtn')?.addEventListener('click', () => {
+      body.querySelector('#bcVal').value = ErpBarcode.generateInternalBarcode(body.querySelector('#bcFmt').value);
+      drawPreview();
+    });
+    body.querySelector('#bcDlPngBtn')?.addEventListener('click', () => ErpBarcode.downloadBarcodePng(body.querySelector('#bcPreviewBox')));
+    body.querySelector('#bcPrintSingleBtn')?.addEventListener('click', () => {
+      const code = body.querySelector('#bcVal').value.trim();
+      if (!code) return;
+      ErpBarcode.printBarcodeLabels({
+        items: [{ name: ErpStore.getSettings().businessName, sku: code, barcode: code, price: 0, copies: 1 }],
+        format: body.querySelector('#bcFmt').value,
+        labelSize: body.querySelector('#bcLblSize').value,
+        showName: body.querySelector('#bcOptName').checked,
+        showSku: false,
+        showPrice: false
+      });
+    });
+    body.querySelector('#bcPrintSheetBtn')?.addEventListener('click', () => {
+      const selected = [];
+      body.querySelectorAll('.bc-sel:checked').forEach((cb) => {
+        const id = cb.getAttribute('data-id');
+        const p = prods.find((x) => x.id === id);
+        const copies = Number(body.querySelector(`.bc-copies[data-id="${id}"]`)?.value) || 1;
+        if (p && p.barcode) selected.push({ name: p.name, sku: p.sku, barcode: p.barcode, price: p.sellingPrice, copies });
+      });
+      ErpBarcode.printBarcodeLabels({
+        items: selected,
+        format: body.querySelector('#bcFmt').value,
+        labelSize: body.querySelector('#bcLblSize').value,
+        showName: body.querySelector('#bcOptName').checked,
+        showSku: body.querySelector('#bcOptSku').checked,
+        showPrice: body.querySelector('#bcOptPrice').checked
+      });
     });
   }
 
@@ -1075,6 +1374,13 @@ window.SPT.ErpUi = (() => {
 
   return {
     renderErpView,
-    openSection: (sec) => { activeSection = sec; renderErpView(); }
+    openSection: (sec) => { activeSection = sec; renderErpView(); },
+    openNewProductWithBarcode: (code) => {
+      editingProductId = '';
+      draftVariations = [];
+      prefillBarcode = code || '';
+      activeSection = 'products';
+      renderErpView();
+    }
   };
 })();
