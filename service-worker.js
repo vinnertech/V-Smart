@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v2.2.0';
+const CACHE_VERSION = 'spt-v2.3.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -19,6 +19,7 @@ const APP_SHELL_ASSETS = [
   './js/whatsapp.js',
   './js/vcf.js',
   './js/digital-card-templates.js',
+  './js/digital-card-renderer.js',
   './js/digital-card-storage.js',
   './js/digital-card-vcard.js',
   './js/digital-card-qr.js',

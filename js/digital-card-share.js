@@ -28,9 +28,9 @@ window.SPT.DigitalCardShare = (() => {
     Utils.showToast('my-digital-card.html downloaded', 'success');
   }
 
-  async function sharePngImage(cardEl, card) {
+  async function sharePngImage(card, categoryName = 'Business', qrDataUrl = '') {
     try {
-      const blob = await DigitalCardExport.capturePngBlob(cardEl);
+      const blob = await DigitalCardExport.capturePngBlob(card, categoryName, qrDataUrl);
       const file = new File([blob], 'visiting-card.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({

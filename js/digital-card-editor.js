@@ -10,6 +10,7 @@ window.SPT.VisitingCard = (() => {
     Utils,
     DigitalCardStorage,
     DigitalCardTemplates,
+    DigitalCardRenderer,
     DigitalCardQR,
     DigitalCardExport,
     DigitalCardShare,
@@ -40,6 +41,17 @@ window.SPT.VisitingCard = (() => {
       buttonStyle: tpl ? tpl.buttonStyle : 'pill',
       iconStyle: tpl ? tpl.iconStyle : 'circle',
       logoStyle: 'square',
+      logoSize: 'md',
+      logoAlign: 'left',
+      logoBg: 'white',
+      logoPadding: 4,
+      profileShape: 'circle',
+      profileZoom: 1,
+      profilePosX: 50,
+      profilePosY: 50,
+      qrEnabled: true,
+      qrPosition: 'top-right',
+      qrSize: 86,
       fontFamily: tpl ? tpl.fontFamily : 'system-ui, -apple-system, sans-serif',
       profilePhotoBase64: '',
       companyLogoBase64: '',
@@ -193,11 +205,23 @@ window.SPT.VisitingCard = (() => {
     `;
   }
 
+  function ensureSharedCssInjected() {
+    if (document.getElementById('dvcSharedStyleTag')) return;
+    const style = document.createElement('style');
+    style.id = 'dvcSharedStyleTag';
+    style.textContent = DigitalCardRenderer.getSharedCardCss();
+    document.head.appendChild(style);
+  }
+
   function updateLivePreview() {
     const host = document.getElementById('dvcPreviewHost');
     if (!host || !activeCard) return;
-    host.innerHTML = `<div id="dvcLiveCardCapture">${renderCardHtml(activeCard, 'dvcQrMain')}</div>`;
-    DigitalCardQR.renderInto(document.getElementById('dvcQrMain'), activeCard, 86);
+    ensureSharedCssInjected();
+    const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
+    host.innerHTML = `<div id="dvcLiveCardCapture">${DigitalCardRenderer.renderCardMarkup(activeCard, { categoryName: cat ? cat.name : 'Business', qrId: 'dvcQrMain' })}</div>`;
+    if (activeCard.qrEnabled !== false) {
+      DigitalCardQR.renderInto(document.getElementById('dvcQrMain'), activeCard, Number(activeCard.qrSize || 86));
+    }
   }
 
   // ==================== MAIN VIEW ====================
@@ -345,11 +369,34 @@ window.SPT.VisitingCard = (() => {
                   </select>
                 </div>
                 <div class="col-6 col-sm-3">
-                  <select class="form-select form-select-sm dvc-input" data-field="logoStyle" title="Logo Shape">
+                  <select class="form-select form-select-sm dvc-input" data-field="logoStyle" title="Logo Display Type">
                     <option value="square" ${(activeCard.logoStyle || 'square') === 'square' ? 'selected' : ''}>Square Logo</option>
-                    <option value="circle" ${activeCard.logoStyle === 'circle' ? 'selected' : ''}>Circle Logo</option>
-                    <option value="rectangle" ${activeCard.logoStyle === 'rectangle' ? 'selected' : ''}>Wide Logo</option>
+                    <option value="circle" ${activeCard.logoStyle === 'circle' ? 'selected' : ''}>Circular Logo</option>
+                    <option value="rectangle" ${activeCard.logoStyle === 'rectangle' ? 'selected' : ''}>Wide / Landscape</option>
+                    <option value="vertical" ${activeCard.logoStyle === 'vertical' ? 'selected' : ''}>Vertical / Portrait</option>
+                    <option value="company-text" ${activeCard.logoStyle === 'company-text' ? 'selected' : ''}>Company Name Only</option>
                     <option value="none" ${activeCard.logoStyle === 'none' ? 'selected' : ''}>No Logo</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="logoSize" title="Logo Size">
+                    <option value="sm" ${activeCard.logoSize === 'sm' ? 'selected' : ''}>Logo Small</option>
+                    <option value="md" ${(activeCard.logoSize || 'md') === 'md' ? 'selected' : ''}>Logo Medium</option>
+                    <option value="lg" ${activeCard.logoSize === 'lg' ? 'selected' : ''}>Logo Large</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="logoBg" title="Logo Background">
+                    <option value="white" ${(activeCard.logoBg || 'white') === 'white' ? 'selected' : ''}>White Bg</option>
+                    <option value="glass" ${activeCard.logoBg === 'glass' ? 'selected' : ''}>Glass Bg</option>
+                    <option value="transparent" ${activeCard.logoBg === 'transparent' ? 'selected' : ''}>Transparent</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="logoAlign" title="Logo Alignment">
+                    <option value="left" ${(activeCard.logoAlign || 'left') === 'left' ? 'selected' : ''}>Align Left</option>
+                    <option value="center" ${activeCard.logoAlign === 'center' ? 'selected' : ''}>Align Center</option>
+                    <option value="right" ${activeCard.logoAlign === 'right' ? 'selected' : ''}>Align Right</option>
                   </select>
                 </div>
                 <div class="col-6 col-sm-3">
@@ -366,6 +413,47 @@ window.SPT.VisitingCard = (() => {
                     <option value="outline" ${activeCard.iconStyle === 'outline' ? 'selected' : ''}>Outline</option>
                   </select>
                 </div>
+                <div class="col-6 col-sm-3">
+                  <select class="form-select form-select-sm dvc-input" data-field="fontFamily" title="Font">
+                    <option value="system-ui, -apple-system, sans-serif">Modern Sans</option>
+                    <option value="Georgia, serif" ${activeCard.fontFamily === 'Georgia, serif' ? 'selected' : ''}>Classic Serif</option>
+                    <option value="'Trebuchet MS', sans-serif" ${activeCard.fontFamily === "'Trebuchet MS', sans-serif" ? 'selected' : ''}>Geometric</option>
+                  </select>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="dvcResetTplBtn" title="Reset Design to Template Defaults">Reset Style</button>
+                </div>
+              </div>
+
+              <!-- Profile Photo & QR Code Fine-Tuning -->
+              <div class="row g-2 mt-2 pt-2 border-top">
+                <div class="col-4">
+                  <label class="form-label small mb-0">Photo Shape</label>
+                  <select class="form-select form-select-sm dvc-input" data-field="profileShape">
+                    <option value="circle" ${(activeCard.profileShape || 'circle') === 'circle' ? 'selected' : ''}>Circle</option>
+                    <option value="square" ${activeCard.profileShape === 'square' ? 'selected' : ''}>Square</option>
+                    <option value="rectangle" ${activeCard.profileShape === 'rectangle' ? 'selected' : ''}>Rectangle</option>
+                  </select>
+                </div>
+                <div class="col-4">
+                  <label class="form-label small mb-0">QR Position</label>
+                  <select class="form-select form-select-sm dvc-input" data-field="qrPosition">
+                    <option value="top-right" ${(activeCard.qrPosition || 'top-right') === 'top-right' ? 'selected' : ''}>Top Right</option>
+                    <option value="bottom-center" ${activeCard.qrPosition === 'bottom-center' ? 'selected' : ''}>Bottom Center</option>
+                    <option value="bottom-right" ${activeCard.qrPosition === 'bottom-right' ? 'selected' : ''}>Bottom Right</option>
+                  </select>
+                </div>
+                <div class="col-4 d-flex align-items-end">
+                  <div class="form-check form-switch mb-1">
+                    <input class="form-check-input" type="checkbox" id="dvcQrEnabledCb" ${activeCard.qrEnabled !== false ? 'checked' : ''}>
+                    <label class="form-check-label small" for="dvcQrEnabledCb">Show QR</label>
+                  </div>
+                </div>
+                ${activeCard.profilePhotoBase64 ? `
+                  <div class="col-4"><label class="form-label small mb-0">Photo Zoom</label><input type="range" class="form-range dvc-input" data-field="profileZoom" min="1" max="2.2" step="0.1" value="${activeCard.profileZoom || 1}"></div>
+                  <div class="col-4"><label class="form-label small mb-0">Pos X%</label><input type="range" class="form-range dvc-input" data-field="profilePosX" min="0" max="100" step="5" value="${activeCard.profilePosX ?? 50}"></div>
+                  <div class="col-4"><label class="form-label small mb-0">Pos Y%</label><input type="range" class="form-range dvc-input" data-field="profilePosY" min="0" max="100" step="5" value="${activeCard.profilePosY ?? 50}"></div>
+                ` : ''}
               </div>
             </div>
 
@@ -660,10 +748,45 @@ window.SPT.VisitingCard = (() => {
       renderVisitingCardView();
     });
 
+    container.querySelector('#dvcQrEnabledCb')?.addEventListener('change', (e) => {
+      activeCard.qrEnabled = e.target.checked;
+      updateLivePreview();
+    });
+
+    container.querySelector('#dvcResetTplBtn')?.addEventListener('click', () => {
+      const tpl = getTemplatesForCategory(activeCard.businessCategory)[0] || templatesCache[0];
+      if (!tpl) return;
+      activeCard.templateId = tpl.id;
+      activeCard.layout = tpl.layout;
+      activeCard.gradient = tpl.defaultGradient;
+      activeCard.buttonStyle = tpl.buttonStyle;
+      activeCard.iconStyle = tpl.iconStyle;
+      activeCard.logoStyle = 'square';
+      activeCard.logoSize = 'md';
+      activeCard.logoAlign = 'left';
+      activeCard.logoBg = 'white';
+      activeCard.profileShape = 'circle';
+      activeCard.profileZoom = 1;
+      activeCard.profilePosX = 50;
+      activeCard.profilePosY = 50;
+      activeCard.qrEnabled = true;
+      activeCard.qrPosition = 'top-right';
+      renderVisitingCardView();
+      Utils.showToast('Reset design to template defaults', 'info');
+    });
+
     // Export & Share events
     container.querySelector('#dvcDownloadQrBtn')?.addEventListener('click', () => DigitalCardQR.downloadQrPng(document.getElementById('dvcQrMain')));
-    container.querySelector('#dvcDownloadPngBtn')?.addEventListener('click', () => DigitalCardExport.downloadPng(document.getElementById('dvcLiveCardCapture')));
-    container.querySelector('#dvcSharePngBtn')?.addEventListener('click', () => DigitalCardShare.sharePngImage(document.getElementById('dvcLiveCardCapture'), activeCard));
+    container.querySelector('#dvcDownloadPngBtn')?.addEventListener('click', () => {
+      const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
+      const qrDataUrl = activeCard.qrEnabled !== false ? DigitalCardQR.getDataUrl(document.getElementById('dvcQrMain'), activeCard, Number(activeCard.qrSize || 86)) : '';
+      DigitalCardExport.downloadPng(activeCard, cat ? cat.name : 'Business', qrDataUrl);
+    });
+    container.querySelector('#dvcSharePngBtn')?.addEventListener('click', () => {
+      const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
+      const qrDataUrl = activeCard.qrEnabled !== false ? DigitalCardQR.getDataUrl(document.getElementById('dvcQrMain'), activeCard, Number(activeCard.qrSize || 86)) : '';
+      DigitalCardShare.sharePngImage(activeCard, cat ? cat.name : 'Business', qrDataUrl);
+    });
     container.querySelector('#dvcShareHtmlBtn')?.addEventListener('click', () => {
       const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
       DigitalCardShare.shareOrDownloadHtmlCard(
