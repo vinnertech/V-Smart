@@ -19,11 +19,18 @@ window.SPT.Calculator = (() => {
   let selectedHistoryIds = new Set();
 
   const TOOL_LIST = [
+    { id: 'home-loan', label: 'Home Loan EMI', icon: 'bi-house-heart' },
+    { id: 'car-loan', label: 'Car Loan EMI', icon: 'bi-car-front' },
+    { id: 'personal-loan', label: 'Personal Loan EMI', icon: 'bi-person-badge' },
+    { id: 'overdraft', label: 'Overdraft (OD)', icon: 'bi-wallet2' },
+    { id: 'fd', label: 'FD (Fixed Deposit)', icon: 'bi-safe2' },
+    { id: 'rd', label: 'RD (Recurring Dep.)', icon: 'bi-calendar2-plus' },
+    { id: 'mutual-fund', label: 'Mutual Fund (SIP)', icon: 'bi-graph-up' },
+    { id: 'emi', label: 'EMI Loan (General)', icon: 'bi-bank' },
     { id: 'gst', label: 'GST Calculator', icon: 'bi-receipt' },
     { id: 'discount', label: 'Discount', icon: 'bi-tag' },
     { id: 'percentage', label: 'Percentage', icon: 'bi-percent' },
     { id: 'profit-loss', label: 'Profit & Loss', icon: 'bi-graph-up-arrow' },
-    { id: 'emi', label: 'EMI Loan', icon: 'bi-bank' },
     { id: 'simple-interest', label: 'Simple Interest', icon: 'bi-cash-coin' },
     { id: 'compound-interest', label: 'Compound Interest', icon: 'bi-piggy-bank' },
     { id: 'age', label: 'Age Calculator', icon: 'bi-cake2' },
@@ -155,7 +162,7 @@ window.SPT.Calculator = (() => {
             <i class="bi bi-calculator me-1"></i>Smart Calculator
           </button>
           <button type="button" class="btn ${activeTab === 'tools' ? 'btn-primary' : 'btn-outline-primary'}" id="calcTabTools">
-            <i class="bi bi-tools me-1"></i>15 Utility Tools
+            <i class="bi bi-tools me-1"></i>22 Financial &amp; Utility Tools
           </button>
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm" id="calcOpenHistoryBtn">
@@ -366,11 +373,18 @@ window.SPT.Calculator = (() => {
     if (!ws) return;
 
     const toolRenderers = {
+      'home-loan': (w) => renderLoanTool(w, { title: 'Home Loan EMI Calculator', icon: 'bi-house-heart', p: 3000000, r: 8.5, years: 20 }),
+      'car-loan': (w) => renderLoanTool(w, { title: 'Car Loan EMI Calculator', icon: 'bi-car-front', p: 800000, r: 9.2, years: 5 }),
+      'personal-loan': (w) => renderLoanTool(w, { title: 'Personal Loan EMI Calculator', icon: 'bi-person-badge', p: 300000, r: 12.5, years: 3 }),
+      'overdraft': renderOverdraftTool,
+      'fd': renderFdTool,
+      'rd': renderRdTool,
+      'mutual-fund': renderMutualFundTool,
+      'emi': (w) => renderLoanTool(w, { title: 'EMI Loan Calculator', icon: 'bi-bank', p: 500000, r: 8.5, years: 5 }),
       'gst': renderGstTool,
       'discount': renderDiscountTool,
       'percentage': renderPercentageTool,
       'profit-loss': renderProfitLossTool,
-      'emi': renderEmiTool,
       'simple-interest': renderSimpleInterestTool,
       'compound-interest': renderCompoundInterestTool,
       'age': renderAgeTool,
@@ -589,22 +603,40 @@ window.SPT.Calculator = (() => {
     });
   }
 
-  function renderEmiTool(ws) {
+  function bindReportButtons(ws, { filename, title, metrics, headers, rows }) {
+    const FC = window.SPT.FinanceCharts;
+    if (!FC) return;
+    ws.querySelector('#finDownloadCsvBtn')?.addEventListener('click', () => {
+      FC.downloadReportCsv(filename, title, metrics, headers, rows);
+    });
+    ws.querySelector('#finPrintPdfBtn')?.addEventListener('click', () => {
+      FC.printReportPdf(title, metrics, headers, rows);
+    });
+  }
+
+  function renderLoanTool(ws, { title, icon, p: defP, r: defR, years: defY }) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
-      <h5 class="fw-bold mb-1"><i class="bi bi-bank me-2 text-primary"></i>EMI Loan Calculator</h5>
-      <p class="small text-muted mb-3">Detailed monthly installment, total interest cost, principal-to-interest ratio, and yearly schedule.</p>
+      <h5 class="fw-bold mb-1"><i class="bi ${icon} me-2 text-primary"></i>${title}</h5>
+      <p class="small text-muted mb-3">Interactive Donut &amp; Yearly Charts, full-duration EMI schedule, and downloadable CSV / PDF report.</p>
       <div class="row g-3">
-        <div class="col-md-4"><label class="form-label small fw-semibold">Loan Principal</label><input type="number" step="any" class="form-control" id="emiP" value="500000"></div>
-        <div class="col-md-4"><label class="form-label small fw-semibold">Annual Interest (%)</label><input type="number" step="any" class="form-control" id="emiR" value="8.5"></div>
-        <div class="col-md-4"><label class="form-label small fw-semibold">Tenure (Months)</label><input type="number" step="1" class="form-control" id="emiN" value="60"></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold">Loan Amount</label><input type="number" step="any" class="form-control" id="emiP" value="${defP}"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Interest Rate (% p.a.)</label><input type="number" step="any" class="form-control" id="emiR" value="${defR}"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Tenure</label><input type="number" step="1" class="form-control" id="emiTen" value="${defY}"></div>
+        <div class="col-md-2"><label class="form-label small fw-semibold">Unit</label>
+          <select class="form-select" id="emiUnit"><option value="years" selected>Years</option><option value="months">Months</option></select>
+        </div>
       </div>
-      <button class="btn btn-primary mt-3" id="emiCalcBtn">Calculate EMI</button>
+      <button class="btn btn-primary mt-3" id="emiCalcBtn">Calculate EMI &amp; Chart</button>
       <div id="toolResultBox" class="d-none"></div>
     `;
+
     ws.querySelector('#emiCalcBtn').addEventListener('click', () => {
       const p = parseFloat(ws.querySelector('#emiP').value);
       const annualR = parseFloat(ws.querySelector('#emiR').value);
-      const n = parseInt(ws.querySelector('#emiN').value, 10);
+      const tenVal = parseInt(ws.querySelector('#emiTen').value, 10);
+      const unit = ws.querySelector('#emiUnit').value;
+      const n = unit === 'years' ? tenVal * 12 : tenVal;
       if (Number.isNaN(p) || Number.isNaN(annualR) || Number.isNaN(n) || p <= 0 || n <= 0 || annualR < 0) {
         return Utils.showToast('Enter valid loan details', 'error');
       }
@@ -612,9 +644,7 @@ window.SPT.Calculator = (() => {
       const emi = r === 0 ? p / n : (p * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
       const totalPay = emi * n;
       const totalInt = totalPay - p;
-      const intRatio = (totalInt / totalPay) * 100;
 
-      // Build yearly amortization summary (capped at 10 years for compact UI)
       let bal = p;
       const yearRows = [];
       let yrPrin = 0, yrInt = 0;
@@ -625,32 +655,374 @@ window.SPT.Calculator = (() => {
         yrPrin += mPrin;
         yrInt += mInt;
         if (m % 12 === 0 || m === n) {
-          yearRows.push({ year: Math.ceil(m / 12), prin: yrPrin, int: yrInt, bal });
+          yearRows.push({ year: Math.ceil(m / 12), prin: yrPrin, int: yrInt, total: yrPrin + yrInt, bal });
           yrPrin = 0; yrInt = 0;
         }
       }
 
-      const tableHtml = `
-        <div class="table-responsive mt-2">
+      const metrics = [
+        { label: 'Monthly EMI', value: FC.fmtMoney(emi), highlight: true },
+        { label: 'Principal Amount', value: FC.fmtMoney(p) },
+        { label: 'Total Interest', value: FC.fmtMoney(totalInt) },
+        { label: 'Total Payable', value: FC.fmtMoney(totalPay) },
+        { label: 'Tenure', value: `${n} Months (${(n / 12).toFixed(1)} Yrs)` }
+      ];
+
+      const chartsHtml = `
+        <div class="row g-3 mt-1">
+          <div class="col-12 col-xl-5">${FC.renderDonutSvg({ labelA: 'Principal', valA: p, colorA: '#4f46e5', labelB: 'Total Interest', valB: totalInt, colorB: '#f59e0b' })}</div>
+          <div class="col-12 col-xl-7">${FC.renderStackedBarSvg(yearRows, { labelKey: 'year', aKey: 'prin', bKey: 'int', aLabel: 'Principal', bLabel: 'Interest', colorA: '#4f46e5', colorB: '#f59e0b' })}</div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
+          <strong class="small">Complete Full-Duration Amortization Schedule (${yearRows.length} Year${yearRows.length > 1 ? 's' : ''})</strong>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
           <table class="table table-sm table-bordered mb-0 small">
-            <thead><tr><th>Year</th><th>Principal Paid</th><th>Interest Paid</th><th>Ending Balance</th></tr></thead>
+            <thead class="table-light sticky-top"><tr><th>Year</th><th>Principal Paid</th><th>Interest Paid</th><th>Total Paid</th><th>Ending Balance</th></tr></thead>
             <tbody>
-              ${yearRows.slice(0, 10).map((y) => `<tr><td>Year ${y.year}</td><td>${y.prin.toFixed(2)}</td><td>${y.int.toFixed(2)}</td><td>${y.bal.toFixed(2)}</td></tr>`).join('')}
+              ${yearRows.map((y) => `<tr><td>Year ${y.year}</td><td>${FC.fmtMoney(y.prin)}</td><td>${FC.fmtMoney(y.int)}</td><td>${FC.fmtMoney(y.total)}</td><td>${FC.fmtMoney(y.bal)}</td></tr>`).join('')}
             </tbody>
           </table>
         </div>`;
 
-      showToolResult(ws, `EMI(P=${p}, R=${annualR}%, N=${n}m)`, {
-        metrics: [
-          { label: 'Monthly EMI', value: emi.toFixed(2), highlight: true },
-          { label: 'Principal Amount', value: p.toFixed(2) },
-          { label: 'Total Interest', value: totalInt.toFixed(2) },
-          { label: 'Total Payment', value: totalPay.toFixed(2) },
-          { label: 'Interest Share', value: `${intRatio.toFixed(1)}%` }
-        ],
-        formula: `EMI = P × r × (1+r)^n / ((1+r)^n − 1), where r = ${annualR}%/12 = ${(r * 100).toFixed(4)}%/mo`,
-        extraHtml: tableHtml
-      }, `EMI: ${emi.toFixed(2)}`, 'EMI Calculator');
+      showToolResult(ws, `${title}(P=${p}, R=${annualR}%, N=${n}m)`, {
+        metrics,
+        formula: `EMI = P × r × (1+r)^n / ((1+r)^n − 1), where r = ${(r * 100).toFixed(4)}%/mo`,
+        extraHtml: chartsHtml
+      }, `EMI: ${emi.toFixed(2)}`, title);
+
+      bindReportButtons(ws, {
+        filename: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_report.csv`,
+        title,
+        metrics,
+        headers: ['Year', 'Principal Paid', 'Interest Paid', 'Total Paid', 'Ending Balance'],
+        rows: yearRows.map((y) => [`Year ${y.year}`, y.prin.toFixed(2), y.int.toFixed(2), y.total.toFixed(2), y.bal.toFixed(2)])
+      });
+    });
+  }
+
+  function renderOverdraftTool(ws) {
+    const FC = window.SPT.FinanceCharts;
+    ws.innerHTML = `
+      <h5 class="fw-bold mb-1"><i class="bi bi-wallet2 me-2 text-primary"></i>Overdraft (OD) Interest Calculator</h5>
+      <p class="small text-muted mb-3">Overdraft charges interest only on the utilized amount for exact days used, saving interest vs. a full term loan.</p>
+      <div class="row g-3">
+        <div class="col-md-3"><label class="form-label small fw-semibold">Sanctioned OD Limit</label><input type="number" step="any" class="form-control" id="odLimit" value="500000"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Utilized Amount</label><input type="number" step="any" class="form-control" id="odUsed" value="200000"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Annual Interest (%)</label><input type="number" step="any" class="form-control" id="odRate" value="11.5"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Days Utilized</label><input type="number" step="1" class="form-control" id="odDays" value="45"></div>
+      </div>
+      <button class="btn btn-primary mt-3" id="odCalcBtn">Calculate OD Interest</button>
+      <div id="toolResultBox" class="d-none"></div>
+    `;
+    ws.querySelector('#odCalcBtn').addEventListener('click', () => {
+      const limit = parseFloat(ws.querySelector('#odLimit').value);
+      const used = parseFloat(ws.querySelector('#odUsed').value);
+      const rate = parseFloat(ws.querySelector('#odRate').value);
+      const days = parseInt(ws.querySelector('#odDays').value, 10);
+      if ([limit, used, rate, days].some(Number.isNaN) || used < 0 || rate < 0 || days < 1 || limit <= 0) {
+        return Utils.showToast('Enter valid OD details', 'error');
+      }
+      const dailyInterest = (used * (rate / 100)) / 365;
+      const totalOdInterest = dailyInterest * days;
+      const totalRepayable = used + totalOdInterest;
+      const fullLimitInterest = ((limit * (rate / 100)) / 365) * days;
+      const interestSaved = Math.max(0, fullLimitInterest - totalOdInterest);
+      const utilPct = Math.min(100, (used / limit) * 100);
+
+      const metrics = [
+        { label: 'OD Interest Payable', value: FC.fmtMoney(totalOdInterest), highlight: true },
+        { label: 'Total Repayable (Prin + Int)', value: FC.fmtMoney(totalRepayable) },
+        { label: 'Daily Interest Cost', value: FC.fmtMoney(dailyInterest) },
+        { label: 'Limit Utilization', value: `${utilPct.toFixed(1)}%` },
+        { label: 'Saved vs Full Limit', value: FC.fmtMoney(interestSaved) }
+      ];
+
+      const scheduleRows = [
+        { label: '7 Days', days: 7, int: dailyInterest * 7, tot: used + dailyInterest * 7 },
+        { label: '15 Days', days: 15, int: dailyInterest * 15, tot: used + dailyInterest * 15 },
+        { label: '30 Days', days: 30, int: dailyInterest * 30, tot: used + dailyInterest * 30 },
+        { label: `${days} Days (Selected)`, days, int: totalOdInterest, tot: totalRepayable },
+        { label: '90 Days', days: 90, int: dailyInterest * 90, tot: used + dailyInterest * 90 },
+        { label: '180 Days', days: 180, int: dailyInterest * 180, tot: used + dailyInterest * 180 },
+        { label: '365 Days', days: 365, int: dailyInterest * 365, tot: used + dailyInterest * 365 }
+      ];
+
+      const extraHtml = `
+        <div class="mt-2">${FC.renderDonutSvg({ labelA: 'Utilized Principal', valA: used, colorA: '#4f46e5', labelB: 'OD Interest', valB: totalOdInterest, colorB: '#ef4444' })}</div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
+          <strong class="small">Duration Cost Comparison</strong>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered mb-0 small">
+            <thead class="table-light"><tr><th>Duration</th><th>Days</th><th>OD Interest</th><th>Total Payback</th></tr></thead>
+            <tbody>${scheduleRows.map((r) => `<tr><td>${r.label}</td><td>${r.days}</td><td>${FC.fmtMoney(r.int)}</td><td>${FC.fmtMoney(r.tot)}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>`;
+
+      showToolResult(ws, `OD(Used=${used}, Rate=${rate}%, Days=${days})`, {
+        metrics,
+        formula: `OD Interest = (${used} × ${rate}% ÷ 365) × ${days} days = ${totalOdInterest.toFixed(2)}`,
+        extraHtml
+      }, `OD Int: ${totalOdInterest.toFixed(2)}`, 'Overdraft Calculator');
+
+      bindReportButtons(ws, {
+        filename: 'overdraft_interest_report.csv',
+        title: 'Overdraft (OD) Interest Report',
+        metrics,
+        headers: ['Duration', 'Days', 'OD Interest', 'Total Payback'],
+        rows: scheduleRows.map((r) => [r.label, r.days, r.int.toFixed(2), r.tot.toFixed(2)])
+      });
+    });
+  }
+
+  function renderFdTool(ws) {
+    const FC = window.SPT.FinanceCharts;
+    ws.innerHTML = `
+      <h5 class="fw-bold mb-1"><i class="bi bi-safe2 me-2 text-primary"></i>FD (Fixed Deposit) Calculator</h5>
+      <p class="small text-muted mb-3">Compute Fixed Deposit maturity value, interest earned, effective yield, and year-by-year growth.</p>
+      <div class="row g-3">
+        <div class="col-md-3"><label class="form-label small fw-semibold">Deposit Amount</label><input type="number" step="any" class="form-control" id="fdP" value="100000"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Interest Rate (% p.a.)</label><input type="number" step="any" class="form-control" id="fdR" value="7.2"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Tenure (Years)</label><input type="number" step="any" class="form-control" id="fdT" value="5"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Compounding</label>
+          <select class="form-select" id="fdN"><option value="4" selected>Quarterly</option><option value="12">Monthly</option><option value="2">Half-Yearly</option><option value="1">Yearly</option></select>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3" id="fdCalcBtn">Calculate FD</button>
+      <div id="toolResultBox" class="d-none"></div>
+    `;
+    ws.querySelector('#fdCalcBtn').addEventListener('click', () => {
+      const p = parseFloat(ws.querySelector('#fdP').value);
+      const rPct = parseFloat(ws.querySelector('#fdR').value);
+      const t = parseFloat(ws.querySelector('#fdT').value);
+      const n = parseInt(ws.querySelector('#fdN').value, 10);
+      if ([p, rPct, t].some(Number.isNaN) || p <= 0 || t <= 0 || rPct < 0) return Utils.showToast('Enter valid FD details', 'error');
+      const r = rPct / 100;
+      const maturity = p * Math.pow(1 + r / n, n * t);
+      const interest = maturity - p;
+      const totalYears = Math.max(1, Math.ceil(t));
+      const yearRows = [];
+      for (let y = 1; y <= totalYears; y++) {
+        const curT = Math.min(y, t);
+        const val = p * Math.pow(1 + r / n, n * curT);
+        yearRows.push({ year: y, dep: p, int: val - p, total: val });
+      }
+      const metrics = [
+        { label: 'Maturity Value', value: FC.fmtMoney(maturity), highlight: true },
+        { label: 'Invested Amount', value: FC.fmtMoney(p) },
+        { label: 'Total Interest Earned', value: FC.fmtMoney(interest) },
+        { label: 'Absolute Return', value: `${((interest / p) * 100).toFixed(2)}%` }
+      ];
+      const extraHtml = `
+        <div class="row g-3 mt-1">
+          <div class="col-12 col-xl-5">${FC.renderDonutSvg({ labelA: 'Invested Amount', valA: p, colorA: '#4f46e5', labelB: 'Est. Returns', valB: interest, colorB: '#10b981' })}</div>
+          <div class="col-12 col-xl-7">${FC.renderStackedBarSvg(yearRows, { labelKey: 'year', aKey: 'dep', bKey: 'int', aLabel: 'Principal', bLabel: 'Interest', colorA: '#4f46e5', colorB: '#10b981' })}</div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
+          <strong class="small">Year-by-Year FD Growth</strong>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+          <table class="table table-sm table-bordered mb-0 small">
+            <thead class="table-light sticky-top"><tr><th>Year</th><th>Principal</th><th>Cumulative Interest</th><th>Maturity Balance</th></tr></thead>
+            <tbody>${yearRows.map((y) => `<tr><td>Year ${y.year}</td><td>${FC.fmtMoney(y.dep)}</td><td>${FC.fmtMoney(y.int)}</td><td>${FC.fmtMoney(y.total)}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>`;
+      showToolResult(ws, `FD(${p}, ${rPct}%, ${t}y)`, {
+        metrics,
+        formula: `A = ${p} × (1 + ${r.toFixed(4)}/${n})^(${n}×${t}) = ${maturity.toFixed(2)}`,
+        extraHtml
+      }, `Maturity: ${maturity.toFixed(2)}`, 'FD Calculator');
+
+      bindReportButtons(ws, {
+        filename: 'fd_maturity_report.csv',
+        title: 'Fixed Deposit (FD) Report',
+        metrics,
+        headers: ['Year', 'Principal', 'Cumulative Interest', 'Maturity Balance'],
+        rows: yearRows.map((y) => [`Year ${y.year}`, y.dep.toFixed(2), y.int.toFixed(2), y.total.toFixed(2)])
+      });
+    });
+  }
+
+  function renderRdTool(ws) {
+    const FC = window.SPT.FinanceCharts;
+    ws.innerHTML = `
+      <h5 class="fw-bold mb-1"><i class="bi bi-calendar2-plus me-2 text-primary"></i>RD (Recurring Deposit) Calculator</h5>
+      <p class="small text-muted mb-3">Calculates monthly Recurring Deposit maturity with standard quarterly compounding.</p>
+      <div class="row g-3">
+        <div class="col-md-4"><label class="form-label small fw-semibold">Monthly Deposit</label><input type="number" step="any" class="form-control" id="rdP" value="5000"></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold">Interest Rate (% p.a.)</label><input type="number" step="any" class="form-control" id="rdR" value="6.8"></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold">Tenure (Years)</label><input type="number" step="1" class="form-control" id="rdY" value="5"></div>
+      </div>
+      <button class="btn btn-primary mt-3" id="rdCalcBtn">Calculate RD</button>
+      <div id="toolResultBox" class="d-none"></div>
+    `;
+    ws.querySelector('#rdCalcBtn').addEventListener('click', () => {
+      const mAmt = parseFloat(ws.querySelector('#rdP').value);
+      const rPct = parseFloat(ws.querySelector('#rdR').value);
+      const years = parseInt(ws.querySelector('#rdY').value, 10);
+      if ([mAmt, rPct, years].some(Number.isNaN) || mAmt <= 0 || years <= 0 || rPct < 0) return Utils.showToast('Enter valid RD details', 'error');
+
+      const r = rPct / 100;
+      const months = years * 12;
+      const calcAtMonth = (totalM) => {
+        let sum = 0;
+        for (let k = 0; k < totalM; k++) {
+          const remYears = (totalM - k) / 12;
+          sum += mAmt * Math.pow(1 + r / 4, 4 * remYears);
+        }
+        return sum;
+      };
+
+      const yearRows = [];
+      for (let y = 1; y <= years; y++) {
+        const dep = mAmt * y * 12;
+        const val = calcAtMonth(y * 12);
+        yearRows.push({ year: y, dep, int: val - dep, total: val });
+      }
+      const totalInv = mAmt * months;
+      const maturity = yearRows[yearRows.length - 1].total;
+      const interest = maturity - totalInv;
+
+      const metrics = [
+        { label: 'Maturity Value', value: FC.fmtMoney(maturity), highlight: true },
+        { label: 'Total Deposited', value: FC.fmtMoney(totalInv) },
+        { label: 'Total Interest', value: FC.fmtMoney(interest) },
+        { label: 'Tenure', value: `${months} Months (${years} Yrs)` }
+      ];
+      const extraHtml = `
+        <div class="row g-3 mt-1">
+          <div class="col-12 col-xl-5">${FC.renderDonutSvg({ labelA: 'Total Deposited', valA: totalInv, colorA: '#4f46e5', labelB: 'Est. Returns', valB: interest, colorB: '#10b981' })}</div>
+          <div class="col-12 col-xl-7">${FC.renderStackedBarSvg(yearRows, { labelKey: 'year', aKey: 'dep', bKey: 'int', aLabel: 'Deposited', bLabel: 'Interest', colorA: '#4f46e5', colorB: '#10b981' })}</div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
+          <strong class="small">Year-by-Year RD Schedule</strong>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+          <table class="table table-sm table-bordered mb-0 small">
+            <thead class="table-light sticky-top"><tr><th>Year</th><th>Total Deposited</th><th>Interest Earned</th><th>Total Value</th></tr></thead>
+            <tbody>${yearRows.map((y) => `<tr><td>Year ${y.year}</td><td>${FC.fmtMoney(y.dep)}</td><td>${FC.fmtMoney(y.int)}</td><td>${FC.fmtMoney(y.total)}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>`;
+
+      showToolResult(ws, `RD(${mAmt}/mo, ${rPct}%, ${years}y)`, {
+        metrics,
+        formula: `Quarterly compounded RD across ${months} monthly installments of ${mAmt} at ${rPct}% p.a.`,
+        extraHtml
+      }, `Maturity: ${maturity.toFixed(2)}`, 'RD Calculator');
+
+      bindReportButtons(ws, {
+        filename: 'rd_maturity_report.csv',
+        title: 'Recurring Deposit (RD) Report',
+        metrics,
+        headers: ['Year', 'Total Deposited', 'Interest Earned', 'Total Value'],
+        rows: yearRows.map((y) => [`Year ${y.year}`, y.dep.toFixed(2), y.int.toFixed(2), y.total.toFixed(2)])
+      });
+    });
+  }
+
+  function renderMutualFundTool(ws) {
+    const FC = window.SPT.FinanceCharts;
+    ws.innerHTML = `
+      <h5 class="fw-bold mb-1"><i class="bi bi-graph-up me-2 text-primary"></i>Mutual Fund (SIP &amp; Lumpsum) Calculator</h5>
+      <p class="small text-muted mb-3">Groww-style wealth projection for Monthly SIP or One-Time Lumpsum investments.</p>
+      <div class="row g-3">
+        <div class="col-md-3"><label class="form-label small fw-semibold">Investment Type</label>
+          <select class="form-select" id="mfMode"><option value="sip" selected>Monthly SIP</option><option value="lumpsum">Lumpsum</option></select>
+        </div>
+        <div class="col-md-3"><label class="form-label small fw-semibold" id="mfAmtLbl">Monthly Investment</label><input type="number" step="any" class="form-control" id="mfAmt" value="10000"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Expected Return (% p.a.)</label><input type="number" step="any" class="form-control" id="mfRate" value="12"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Time Period (Years)</label><input type="number" step="1" class="form-control" id="mfYears" value="10"></div>
+      </div>
+      <button class="btn btn-primary mt-3" id="mfCalcBtn">Calculate Wealth</button>
+      <div id="toolResultBox" class="d-none"></div>
+    `;
+
+    const modeSel = ws.querySelector('#mfMode');
+    const amtLbl = ws.querySelector('#mfAmtLbl');
+    modeSel.addEventListener('change', () => {
+      amtLbl.textContent = modeSel.value === 'sip' ? 'Monthly Investment' : 'Lumpsum Investment';
+      ws.querySelector('#mfAmt').value = modeSel.value === 'sip' ? '10000' : '100000';
+    });
+
+    ws.querySelector('#mfCalcBtn').addEventListener('click', () => {
+      const mode = modeSel.value;
+      const amt = parseFloat(ws.querySelector('#mfAmt').value);
+      const rPct = parseFloat(ws.querySelector('#mfRate').value);
+      const years = parseInt(ws.querySelector('#mfYears').value, 10);
+      if ([amt, rPct, years].some(Number.isNaN) || amt <= 0 || years <= 0 || rPct < 0) return Utils.showToast('Enter valid investment details', 'error');
+
+      const yearRows = [];
+      const monthlyRate = rPct / 12 / 100;
+      for (let y = 1; y <= years; y++) {
+        let inv, val;
+        if (mode === 'sip') {
+          const m = y * 12;
+          inv = amt * m;
+          val = monthlyRate === 0 ? inv : amt * ((Math.pow(1 + monthlyRate, m) - 1) / monthlyRate) * (1 + monthlyRate);
+        } else {
+          inv = amt;
+          val = amt * Math.pow(1 + rPct / 100, y);
+        }
+        yearRows.push({ year: y, inv, ret: val - inv, total: val });
+      }
+      const last = yearRows[yearRows.length - 1];
+      const metrics = [
+        { label: 'Total Wealth', value: FC.fmtMoney(last.total), highlight: true },
+        { label: 'Invested Amount', value: FC.fmtMoney(last.inv) },
+        { label: 'Est. Returns', value: FC.fmtMoney(last.ret) },
+        { label: 'Wealth Gain', value: `${((last.ret / last.inv) * 100).toFixed(1)}%` }
+      ];
+      const extraHtml = `
+        <div class="row g-3 mt-1">
+          <div class="col-12 col-xl-5">${FC.renderDonutSvg({ labelA: 'Invested Amount', valA: last.inv, colorA: '#4f46e5', labelB: 'Est. Returns', valB: last.ret, colorB: '#10b981' })}</div>
+          <div class="col-12 col-xl-7">${FC.renderStackedBarSvg(yearRows, { labelKey: 'year', aKey: 'inv', bKey: 'ret', aLabel: 'Invested', bLabel: 'Returns', colorA: '#4f46e5', colorB: '#10b981' })}</div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
+          <strong class="small">Year-by-Year Wealth Projection (${years} Years)</strong>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
+          </div>
+        </div>
+        <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+          <table class="table table-sm table-bordered mb-0 small">
+            <thead class="table-light sticky-top"><tr><th>Year</th><th>Invested</th><th>Est. Returns</th><th>Total Value</th></tr></thead>
+            <tbody>${yearRows.map((y) => `<tr><td>Year ${y.year}</td><td>${FC.fmtMoney(y.inv)}</td><td>${FC.fmtMoney(y.ret)}</td><td>${FC.fmtMoney(y.total)}</td></tr>`).join('')}</tbody>
+          </table>
+        </div>`;
+
+      showToolResult(ws, `MF(${mode.toUpperCase()}, ${amt}, ${rPct}%, ${years}y)`, {
+        metrics,
+        formula: mode === 'sip'
+          ? `FV = P × [((1+i)^n − 1) / i] × (1+i), i = ${rPct}%/12`
+          : `FV = ${amt} × (1 + ${rPct}%)^${years}`,
+        extraHtml
+      }, `Total: ${last.total.toFixed(2)}`, `Mutual Fund (${mode.toUpperCase()})`);
+
+      bindReportButtons(ws, {
+        filename: `mutual_fund_${mode}_report.csv`,
+        title: `Mutual Fund (${mode.toUpperCase()}) Report`,
+        metrics,
+        headers: ['Year', 'Invested Amount', 'Estimated Returns', 'Total Value'],
+        rows: yearRows.map((y) => [`Year ${y.year}`, y.inv.toFixed(2), y.ret.toFixed(2), y.total.toFixed(2)])
+      });
     });
   }
 

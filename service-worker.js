@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.6.0';
+const CACHE_VERSION = 'spt-v1.7.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -10,6 +10,7 @@ const APP_SHELL_ASSETS = [
   './js/utils.js',
   './js/db.js',
   './js/calc-engine.js',
+  './js/finance-charts.js',
   './js/calculator.js',
   './js/notes.js',
   './js/links.js',
