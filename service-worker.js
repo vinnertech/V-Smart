@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.7.0';
+const CACHE_VERSION = 'spt-v1.8.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -17,6 +17,7 @@ const APP_SHELL_ASSETS = [
   './js/email.js',
   './js/whatsapp.js',
   './js/vcf.js',
+  './js/visiting-card.js',
   './js/calendar.js',
   './js/dashboard.js',
   './js/backup.js',
@@ -31,7 +32,9 @@ const APP_SHELL_ASSETS = [
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
-  'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'
+  'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
+  'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
+  'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
 ];
 
 self.addEventListener('install', (event) => {

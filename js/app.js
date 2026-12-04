@@ -37,6 +37,7 @@ window.SPT.App = (() => {
     'whatsapp-templates': 'WhatsApp Templates',
     'whatsapp-numbers': 'WhatsApp Numbers & Composer',
     'vcf-contacts': 'VCF Contact Editor & Share',
+    'visiting-card': 'Digital Visiting Card',
     'favorites': 'Favorites',
     'global-search': 'Global Search',
     'backup': 'Backup & Restore',
@@ -128,6 +129,7 @@ window.SPT.App = (() => {
       case 'whatsapp-templates': window.SPT.WhatsApp.renderTemplatesView(); break;
       case 'whatsapp-numbers': window.SPT.WhatsApp.renderNumbersView(); break;
       case 'vcf-contacts': window.SPT.VcfContacts.renderVcfView(); break;
+      case 'visiting-card': window.SPT.VisitingCard.renderVisitingCardView(); break;
       case 'favorites': window.SPT.Dashboard.renderFavoritesView(); break;
       case 'global-search': window.SPT.Dashboard.renderGlobalSearchView(); break;
       case 'backup': window.SPT.Backup.renderBackupView(); break;
@@ -146,6 +148,7 @@ window.SPT.App = (() => {
       window.SPT.Email.reload(),
       window.SPT.WhatsApp.reload(),
       window.SPT.VcfContacts.reload(),
+      window.SPT.VisitingCard.reload(),
       window.SPT.Calendar.reload()
     ]);
   }
@@ -253,6 +256,7 @@ window.SPT.App = (() => {
         window.SPT.Email.init(),
         window.SPT.WhatsApp.init(),
         window.SPT.VcfContacts.init(),
+        window.SPT.VisitingCard.init(),
         window.SPT.Calendar.init()
       ]);
 

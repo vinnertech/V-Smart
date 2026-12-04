@@ -695,6 +695,71 @@ body.is-offline .spt-offline-bar {
   100% { transform: translateX(260%); }
 }
 
+/* Digital Visiting Card Themes */
+.spt-vc-card {
+  border-radius: 20px;
+  padding: 24px;
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+}
+
+.spt-vc-theme-indigo {
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #0ea5e9 100%);
+}
+
+.spt-vc-theme-emerald {
+  background: linear-gradient(135deg, #064e3b 0%, #059669 55%, #14b8a6 100%);
+}
+
+.spt-vc-theme-midnight {
+  background: linear-gradient(135deg, #0b1120 0%, #1e293b 60%, #b45309 100%);
+}
+
+.spt-vc-theme-coral {
+  background: linear-gradient(135deg, #881337 0%, #e11d48 55%, #f59e0b 100%);
+}
+
+.spt-vc-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  object-fit: cover;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.15);
+  flex-shrink: 0;
+}
+
+.spt-vc-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: background 0.15s ease;
+}
+
+.spt-vc-action-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.spt-vc-qr-wrap {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 991.98px) {
   .spt-sidebar {
