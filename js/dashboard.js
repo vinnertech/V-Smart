@@ -275,6 +275,7 @@ window.SPT.Dashboard = (() => {
           <button class="spt-quick-btn" data-nav="whatsapp-templates"><i class="bi bi-whatsapp text-success"></i>WA Template</button>
           <button class="spt-quick-btn" data-nav="whatsapp-numbers"><i class="bi bi-chat-dots text-success"></i>WA Numbers</button>
           <button class="spt-quick-btn" data-nav="vcf-contacts"><i class="bi bi-person-vcard text-primary"></i>VCF Contacts</button>
+          <button class="spt-quick-btn" data-nav="calendar"><i class="bi bi-calendar-event text-primary"></i>Calendar &amp; Alarm</button>
           <button class="spt-quick-btn" id="qaBackup"><i class="bi bi-cloud-arrow-down text-success"></i>Create Backup</button>
           <button class="spt-quick-btn" data-nav="calc-history"><i class="bi bi-clock-history text-secondary"></i>View History</button>
         </div>
@@ -463,9 +464,10 @@ window.SPT.Dashboard = (() => {
       const waTpls = (window.SPT.WhatsApp?.getTemplates() || []).filter((t) => `${t.name} ${t.body}`.toLowerCase().includes(q));
       const contacts = window.SPT.Email.getContacts().filter((c) => `${c.name} ${c.email} ${c.company}`.toLowerCase().includes(q));
       const vcfContacts = (window.SPT.VcfContacts?.getContacts() || []).filter((c) => `${c.name} ${c.phone} ${c.email} ${c.company}`.toLowerCase().includes(q));
+      const calEvents = (window.SPT.Calendar?.getEvents() || []).filter((e) => `${e.title} ${e.date} ${e.notes} ${e.category}`.toLowerCase().includes(q));
       const calcs = window.SPT.Calculator.getHistory().filter((c) => `${c.expression} ${c.result} ${c.type}`.toLowerCase().includes(q));
 
-      const total = notes.length + links.length + tpls.length + waTpls.length + contacts.length + vcfContacts.length + calcs.length;
+      const total = notes.length + links.length + tpls.length + waTpls.length + contacts.length + vcfContacts.length + calEvents.length + calcs.length;
       if (total === 0) {
         resultsEl.innerHTML = `<div class="spt-empty-state"><i class="bi bi-emoji-neutral"></i><h6 class="fw-bold">No Results for "${Utils.escapeHtml(q)}"</h6></div>`;
         return;
@@ -480,6 +482,7 @@ window.SPT.Dashboard = (() => {
           ${waTpls.length ? `<div class="spt-card p-3"><h6 class="fw-bold">WhatsApp Templates (${waTpls.length})</h6>${waTpls.slice(0, 10).map((t) => `<div class="py-1 border-bottom small fw-semibold">${Utils.escapeHtml(t.name)} — <span class="text-muted fw-normal">${Utils.escapeHtml(t.body)}</span></div>`).join('')}</div>` : ''}
           ${contacts.length ? `<div class="spt-card p-3"><h6 class="fw-bold">Contacts (${contacts.length})</h6>${contacts.slice(0, 10).map((c) => `<div class="py-1 border-bottom small">${Utils.escapeHtml(c.name || c.email)} <span class="text-muted">${Utils.escapeHtml(c.email)}</span></div>`).join('')}</div>` : ''}
           ${vcfContacts.length ? `<div class="spt-card p-3"><h6 class="fw-bold">VCF Contacts (${vcfContacts.length})</h6>${vcfContacts.slice(0, 10).map((c) => `<div class="py-1 border-bottom small">${Utils.escapeHtml(c.name)} <span class="text-muted">${Utils.escapeHtml(c.phone || c.email)}</span></div>`).join('')}</div>` : ''}
+          ${calEvents.length ? `<div class="spt-card p-3"><h6 class="fw-bold">Calendar Events (${calEvents.length})</h6>${calEvents.slice(0, 10).map((e) => `<div class="py-1 border-bottom small">${Utils.escapeHtml(e.title)} <span class="text-muted">${Utils.escapeHtml(e.date)} ${Utils.escapeHtml(e.startTime || '')}</span></div>`).join('')}</div>` : ''}
           ${calcs.length ? `<div class="spt-card p-3"><h6 class="fw-bold">Calculations (${calcs.length})</h6>${calcs.slice(0, 10).map((c) => `<div class="py-1 border-bottom small">${Utils.escapeHtml(c.expression)} = <strong>${Utils.escapeHtml(c.result)}</strong></div>`).join('')}</div>` : ''}
         </div>
       `;

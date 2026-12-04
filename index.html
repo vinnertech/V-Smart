@@ -53,6 +53,7 @@
         <button class="spt-nav-item" data-view="calc-history"><i class="bi bi-clock-history"></i><span class="spt-nav-label">Calc History</span></button>
         <button class="spt-nav-item" data-view="notes"><i class="bi bi-journal-richtext"></i><span class="spt-nav-label">Notes</span></button>
         <button class="spt-nav-item" data-view="links"><i class="bi bi-bookmark-star-fill"></i><span class="spt-nav-label">Link Saver</span></button>
+        <button class="spt-nav-item" data-view="calendar"><i class="bi bi-calendar-event-fill"></i><span class="spt-nav-label">Calendar &amp; Alarm</span></button>
         <button class="spt-nav-item" data-view="email-templates"><i class="bi bi-envelope-paper-fill"></i><span class="spt-nav-label">Email Templates</span></button>
         <button class="spt-nav-item" data-view="email-contacts"><i class="bi bi-person-lines-fill"></i><span class="spt-nav-label">Email Contacts</span></button>
         <button class="spt-nav-item" data-view="recipient-lists"><i class="bi bi-send-check-fill"></i><span class="spt-nav-label">Recipient Lists</span></button>
@@ -111,6 +112,7 @@
         <section id="view-calc-history" class="spt-view" aria-label="Calculation History"></section>
         <section id="view-notes" class="spt-view" aria-label="Notes Manager"></section>
         <section id="view-links" class="spt-view" aria-label="Smart Link Saver"></section>
+        <section id="view-calendar" class="spt-view" aria-label="Smart Calendar and Alarms"></section>
         <section id="view-email-templates" class="spt-view" aria-label="Email Templates"></section>
         <section id="view-email-contacts" class="spt-view" aria-label="Email Contacts"></section>
         <section id="view-recipient-lists" class="spt-view" aria-label="Recipient Lists"></section>
@@ -160,6 +162,7 @@
         <div class="col-4"><button class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="whatsapp-templates" data-bs-dismiss="offcanvas"><i class="bi bi-whatsapp fs-4"></i><small>WA Templates</small></button></div>
         <div class="col-4"><button class="btn btn-outline-success w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="whatsapp-numbers" data-bs-dismiss="offcanvas"><i class="bi bi-chat-dots fs-4"></i><small>WA Numbers</small></button></div>
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="vcf-contacts" data-bs-dismiss="offcanvas"><i class="bi bi-person-vcard fs-4"></i><small>VCF Contacts</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="calendar" data-bs-dismiss="offcanvas"><i class="bi bi-calendar-event fs-4"></i><small>Calendar</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="favorites" data-bs-dismiss="offcanvas"><i class="bi bi-star-fill fs-4 text-warning"></i><small>Favorites</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="global-search" data-bs-dismiss="offcanvas"><i class="bi bi-search fs-4"></i><small>Search</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="backup" data-bs-dismiss="offcanvas"><i class="bi bi-cloud-arrow-down fs-4"></i><small>Backup</small></button></div>
@@ -236,6 +239,22 @@
     </div>
   </div>
 
+  <!-- Alarm / Reminder Ringing Modal -->
+  <div class="modal fade" id="sptAlarmRingModal" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-primary shadow-lg text-center p-4">
+        <div class="mb-2"><i class="bi bi-alarm-fill text-primary" style="font-size: 3rem;"></i></div>
+        <h5 class="fw-bold mb-1" id="ringModalTitle">Alarm</h5>
+        <div class="fs-4 fw-bold text-primary mb-1" id="ringModalLabel"></div>
+        <div class="small text-muted mb-4" id="ringModalDetail"></div>
+        <div class="d-flex gap-2 justify-content-center">
+          <button type="button" class="btn btn-outline-secondary px-4" id="ringSnoozeBtn"><i class="bi bi-clock me-1"></i>Snooze 5m</button>
+          <button type="button" class="btn btn-primary px-4" id="ringDismissBtn"><i class="bi bi-check2-circle me-1"></i>Dismiss</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="spt-toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -255,6 +274,7 @@
   <script src="./js/email.js"></script>
   <script src="./js/whatsapp.js"></script>
   <script src="./js/vcf.js"></script>
+  <script src="./js/calendar.js"></script>
   <script src="./js/dashboard.js"></script>
   <script src="./js/backup.js"></script>
   <script src="./js/pwa.js"></script>

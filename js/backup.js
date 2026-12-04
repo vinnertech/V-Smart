@@ -25,6 +25,8 @@ window.SPT.Backup = (() => {
     whatsappLists: 'WhatsApp Lists',
     whatsappRecords: 'WhatsApp Numbers',
     vcfContacts: 'VCF / Phone Contacts',
+    calendarEvents: 'Calendar & Reminders',
+    alarms: 'Alarms',
     appSettings: 'App Settings'
   };
 

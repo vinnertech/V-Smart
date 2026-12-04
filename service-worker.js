@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.4.0';
+const CACHE_VERSION = 'spt-v1.5.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -16,6 +16,7 @@ const APP_SHELL_ASSETS = [
   './js/email.js',
   './js/whatsapp.js',
   './js/vcf.js',
+  './js/calendar.js',
   './js/dashboard.js',
   './js/backup.js',
   './js/pwa.js',

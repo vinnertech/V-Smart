@@ -30,6 +30,7 @@ window.SPT.App = (() => {
     'calc-history': 'Calculation History',
     'notes': 'Notes Manager',
     'links': 'Smart Link Saver',
+    'calendar': 'Smart Calendar & Alarms',
     'email-templates': 'Email Templates',
     'email-contacts': 'Email Contacts',
     'recipient-lists': 'Recipient Lists & Composer',
@@ -120,6 +121,7 @@ window.SPT.App = (() => {
       case 'calc-history': window.SPT.Calculator.renderHistoryView(); break;
       case 'notes': window.SPT.Notes.renderNotesView(); break;
       case 'links': window.SPT.Links.renderLinksView(); break;
+      case 'calendar': window.SPT.Calendar.renderCalendarView(); break;
       case 'email-templates': window.SPT.Email.renderTemplatesView(); break;
       case 'email-contacts': window.SPT.Email.renderContactsView(); break;
       case 'recipient-lists': window.SPT.Email.renderRecipientListsView(); break;
@@ -143,7 +145,8 @@ window.SPT.App = (() => {
       window.SPT.Links.reload(),
       window.SPT.Email.reload(),
       window.SPT.WhatsApp.reload(),
-      window.SPT.VcfContacts.reload()
+      window.SPT.VcfContacts.reload(),
+      window.SPT.Calendar.reload()
     ]);
   }
 
@@ -243,7 +246,8 @@ window.SPT.App = (() => {
         window.SPT.Links.init(),
         window.SPT.Email.init(),
         window.SPT.WhatsApp.init(),
-        window.SPT.VcfContacts.init()
+        window.SPT.VcfContacts.init(),
+        window.SPT.Calendar.init()
       ]);
 
       bindGlobalUi();

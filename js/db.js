@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -25,6 +25,8 @@ window.SPT.DB = (() => {
     WHATSAPP_LISTS: 'whatsappLists',
     WHATSAPP_RECORDS: 'whatsappRecords',
     VCF_CONTACTS: 'vcfContacts',
+    CALENDAR_EVENTS: 'calendarEvents',
+    ALARMS: 'alarms',
     APP_SETTINGS: 'appSettings',
     BACKUPS: 'backups'
   };
@@ -126,6 +128,16 @@ window.SPT.DB = (() => {
         ensureStore(STORES.VCF_CONTACTS, 'id', [
           { name: 'name', keyPath: 'name' },
           { name: 'updatedAt', keyPath: 'updatedAt' }
+        ]);
+
+        ensureStore(STORES.CALENDAR_EVENTS, 'id', [
+          { name: 'date', keyPath: 'date' },
+          { name: 'completed', keyPath: 'completed' }
+        ]);
+
+        ensureStore(STORES.ALARMS, 'id', [
+          { name: 'enabled', keyPath: 'enabled' },
+          { name: 'time', keyPath: 'time' }
         ]);
 
         ensureStore(STORES.APP_SETTINGS, 'key', []);
