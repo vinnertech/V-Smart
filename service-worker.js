@@ -35,7 +35,8 @@ const APP_SHELL_ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/vinnertech-logo.png',
-  './icons/vsmart-logo.svg'
+  './icons/vsmart-logo.svg',
+  './icons/vsmart-icon.svg'
 ];
 
 const CDN_ASSETS = [

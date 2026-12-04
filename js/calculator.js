@@ -22,6 +22,48 @@ window.SPT.Calculator = (() => {
   let historyCache = [];
   let selectedHistoryIds = new Set();
 
+  const FAV_STORAGE_KEY = 'vsmart_fav_tools';
+  const RECENT_STORAGE_KEY = 'vsmart_recent_tools';
+
+  function loadJsonList(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveJsonList(key, arr) {
+    try {
+      localStorage.setItem(key, JSON.stringify(arr));
+    } catch (_) { /* ignore */ }
+  }
+
+  function getFavoriteTools() {
+    return loadJsonList(FAV_STORAGE_KEY);
+  }
+
+  function toggleFavoriteTool(toolId) {
+    const favs = getFavoriteTools();
+    const idx = favs.indexOf(toolId);
+    if (idx >= 0) favs.splice(idx, 1);
+    else favs.unshift(toolId);
+    saveJsonList(FAV_STORAGE_KEY, favs);
+    return idx < 0;
+  }
+
+  function getRecentTools() {
+    return loadJsonList(RECENT_STORAGE_KEY);
+  }
+
+  function recordRecentTool(toolId) {
+    const rec = getRecentTools().filter((id) => id !== toolId);
+    rec.unshift(toolId);
+    saveJsonList(RECENT_STORAGE_KEY, rec.slice(0, 6));
+  }
+
   const TOOL_CATEGORIES = [
     { id: 'all', label: 'All (22)', icon: 'bi-grid-fill' },
     { id: 'loans', label: 'Loans & EMI', icon: 'bi-bank' },
@@ -31,31 +73,31 @@ window.SPT.Calculator = (() => {
   ];
 
   const TOOL_LIST = [
-    { id: 'home-loan', cat: 'loans', label: 'Home Loan EMI', desc: 'Years/Months EMI, monthly & yearly schedule, charts & PDF', icon: 'bi-house-heart', color: 'primary' },
-    { id: 'car-loan', cat: 'loans', label: 'Car Loan EMI', desc: 'Auto loan EMI in months or years with full amortization', icon: 'bi-car-front', color: 'primary' },
-    { id: 'personal-loan', cat: 'loans', label: 'Personal Loan EMI', desc: 'Short & medium tenure EMI with monthly breakdown', icon: 'bi-person-badge', color: 'primary' },
-    { id: 'emi', cat: 'loans', label: 'EMI Loan (General)', desc: 'Flexible Years, Months & Y+M loan EMI + charts', icon: 'bi-bank', color: 'primary' },
+    { id: 'home-loan', cat: 'loans', label: 'Home Loan EMI', desc: 'Months/Years EMI, repayment frequency, processing fee & schedule', help: 'Example: ₹20,00,000 at 8.5% for 20 Years (240 Months) = ₹17,356.47/mo EMI.', icon: 'bi-house-heart', color: 'primary' },
+    { id: 'car-loan', cat: 'loans', label: 'Car Loan EMI', desc: 'Auto loan EMI in months or years with full amortization', help: 'Example: ₹8,00,000 at 9.2% for 60 Months (5 Years) with opening/closing balances.', icon: 'bi-car-front', color: 'primary' },
+    { id: 'personal-loan', cat: 'loans', label: 'Personal Loan EMI', desc: 'Short & medium tenure EMI with monthly breakdown', help: 'Example: ₹3,00,000 at 12.5% for 36 Months (3 Years) or 18 Months.', icon: 'bi-person-badge', color: 'primary' },
+    { id: 'emi', cat: 'loans', label: 'EMI Loan (General)', desc: 'Flexible Years, Months, Y+M, frequency & processing fee', help: 'Example: ₹5,00,000 at 8.5% for 60 Months or 5 Years. Supports 0% interest loans.', icon: 'bi-bank', color: 'primary' },
 
-    { id: 'overdraft', cat: 'banking', label: 'Overdraft (OD)', desc: 'Daily OD interest cost, utilization % & annual projection', icon: 'bi-wallet2', color: 'success' },
-    { id: 'fd', cat: 'banking', label: 'FD (Fixed Deposit)', desc: 'Maturity & interest in Years, Months or Days', icon: 'bi-safe2', color: 'success' },
-    { id: 'rd', cat: 'banking', label: 'RD (Recurring Dep.)', desc: 'Monthly RD maturity in Years or Months + charts', icon: 'bi-calendar2-plus', color: 'success' },
-    { id: 'mutual-fund', cat: 'banking', label: 'Mutual Fund (SIP)', desc: 'SIP (with Step-Up %) & Lumpsum in Years or Months', icon: 'bi-graph-up', color: 'success' },
+    { id: 'overdraft', cat: 'banking', label: 'Overdraft (OD)', desc: 'Daily OD interest cost, utilization % & annual projection', help: 'Daily interest is charged only on the utilized amount: (Used × Rate%) ÷ 365 × Days.', icon: 'bi-wallet2', color: 'success' },
+    { id: 'fd', cat: 'banking', label: 'FD (Fixed Deposit)', desc: 'Maturity & interest in Years, Months or Days', help: 'Formula: A = P × (1 + r/n)^(n×t). Supports Quarterly, Monthly, Half-Yearly & Yearly.', icon: 'bi-safe2', color: 'success' },
+    { id: 'rd', cat: 'banking', label: 'RD (Recurring Dep.)', desc: 'Monthly RD maturity in Years or Months + charts', help: 'Calculates maturity for monthly deposits in Years or Months with quarterly compounding.', icon: 'bi-calendar2-plus', color: 'success' },
+    { id: 'mutual-fund', cat: 'banking', label: 'Mutual Fund (SIP)', desc: 'SIP (with Step-Up %) & Lumpsum in Years or Months', help: 'Project wealth for Monthly SIP (with optional Annual Step-Up %) or One-Time Lumpsum.', icon: 'bi-graph-up', color: 'success' },
 
-    { id: 'gst', cat: 'business', label: 'GST Calculator', desc: 'Exclusive/Inclusive GST with CGST & SGST split', icon: 'bi-receipt', color: 'warning' },
-    { id: 'discount', cat: 'business', label: 'Discount Calculator', desc: 'Sale price, savings & post-discount tax', icon: 'bi-tag', color: 'warning' },
-    { id: 'percentage', cat: 'business', label: 'Percentage', desc: 'X% of Y, % change, increase & decrease', icon: 'bi-percent', color: 'warning' },
-    { id: 'profit-loss', cat: 'business', label: 'Profit & Loss', desc: 'Margin %, markup %, total profit or loss', icon: 'bi-graph-up-arrow', color: 'warning' },
-    { id: 'simple-interest', cat: 'business', label: 'Simple Interest', desc: 'Interest & maturity in Years, Months or Days', icon: 'bi-cash-coin', color: 'warning' },
-    { id: 'compound-interest', cat: 'business', label: 'Compound Interest', desc: 'Compounding growth & APY in Years or Months', icon: 'bi-piggy-bank', color: 'warning' },
+    { id: 'gst', cat: 'business', label: 'GST Calculator', desc: 'Exclusive/Inclusive GST with CGST & SGST split', help: 'Add GST: Total = Base × (1 + rate/100). Remove GST: Base = Total ÷ (1 + rate/100).', icon: 'bi-receipt', color: 'warning' },
+    { id: 'discount', cat: 'business', label: 'Discount Calculator', desc: 'Sale price, savings & post-discount tax', help: 'Enter original price, discount %, and optional tax % applied after discount.', icon: 'bi-tag', color: 'warning' },
+    { id: 'percentage', cat: 'business', label: 'Percentage', desc: 'X% of Y, % change, increase & decrease', help: 'Supports 5 modes: X% of Y, X is what % of Y, % change, increase & decrease.', icon: 'bi-percent', color: 'warning' },
+    { id: 'profit-loss', cat: 'business', label: 'Profit & Loss', desc: 'Margin %, markup %, total profit or loss', help: 'Markup % is calculated on Cost Price (CP); Profit Margin % is calculated on Selling Price (SP).', icon: 'bi-graph-up-arrow', color: 'warning' },
+    { id: 'simple-interest', cat: 'business', label: 'Simple Interest', desc: 'Interest & maturity in Years, Months or Days', help: 'Formula: SI = (P × R × T) ÷ 100. Supports Years, Months, or Days.', icon: 'bi-cash-coin', color: 'warning' },
+    { id: 'compound-interest', cat: 'business', label: 'Compound Interest', desc: 'Compounding growth & APY in Years or Months', help: 'Formula: A = P × (1 + r/n)^(n×t). Compares extra gain vs Simple Interest.', icon: 'bi-piggy-bank', color: 'warning' },
 
-    { id: 'age', cat: 'daily', label: 'Age Calculator', desc: 'Exact years, months, days & next birthday', icon: 'bi-cake2', color: 'info' },
-    { id: 'date-diff', cat: 'daily', label: 'Date Difference', desc: 'Calendar days, weekdays & weekends count', icon: 'bi-calendar-range', color: 'info' },
-    { id: 'unit', cat: 'daily', label: 'Unit Converter', desc: 'Length, Weight, Temp, Area, Volume, Speed, Data, Time', icon: 'bi-rulers', color: 'info' },
-    { id: 'currency', cat: 'daily', label: 'Currency (Manual)', desc: 'Offline custom-rate currency conversion table', icon: 'bi-currency-exchange', color: 'info' },
-    { id: 'tip', cat: 'daily', label: 'Tip Calculator', desc: 'Tip amount, total bill & 10%–20% presets', icon: 'bi-cup-hot', color: 'info' },
-    { id: 'split-bill', cat: 'daily', label: 'Split Bill', desc: 'Per-person base, tip & grand total split', icon: 'bi-people', color: 'info' },
-    { id: 'bmi', cat: 'daily', label: 'BMI Calculator', desc: 'Body Mass Index, WHO status & healthy range', icon: 'bi-heart-pulse', color: 'info' },
-    { id: 'time-duration', cat: 'daily', label: 'Time Duration', desc: 'Hours, minutes & decimal timesheet hours', icon: 'bi-stopwatch', color: 'info' }
+    { id: 'age', cat: 'daily', label: 'Age Calculator', desc: 'Exact years, months, days & next birthday', help: 'Select Date of Birth and Reference Date to see exact age, total weeks, days & birthday countdown.', icon: 'bi-cake2', color: 'info' },
+    { id: 'date-diff', cat: 'daily', label: 'Date Difference', desc: 'Calendar days, weekdays & weekends count', help: 'Counts total calendar days, business weekdays (Mon–Fri), weekend days, and hours.', icon: 'bi-calendar-range', color: 'info' },
+    { id: 'unit', cat: 'daily', label: 'Unit Converter', desc: 'Length, Weight, Temp, Area, Volume, Speed, Data, Time', help: 'Select any physical category to convert between units and view all equivalent values.', icon: 'bi-rulers', color: 'info' },
+    { id: 'currency', cat: 'daily', label: 'Currency (Manual)', desc: 'Offline custom-rate currency conversion table', help: 'Works 100% offline: enter your exchange rate (1 From = ? To) for instant conversion.', icon: 'bi-currency-exchange', color: 'info' },
+    { id: 'tip', cat: 'daily', label: 'Tip Calculator', desc: 'Tip amount, total bill & 10%–20% presets', help: 'Calculates tip and grand total with quick 10%, 15%, 18%, and 20% comparisons.', icon: 'bi-cup-hot', color: 'info' },
+    { id: 'split-bill', cat: 'daily', label: 'Split Bill', desc: 'Per-person base, tip & grand total split', help: 'Divides bill + tip equally across any number of people.', icon: 'bi-people', color: 'info' },
+    { id: 'bmi', cat: 'daily', label: 'BMI Calculator', desc: 'Body Mass Index, WHO status & healthy range', help: 'Formula: BMI = Weight (kg) ÷ Height (m)². Shows WHO category and healthy weight range.', icon: 'bi-heart-pulse', color: 'info' },
+    { id: 'time-duration', cat: 'daily', label: 'Time Duration', desc: 'Hours, minutes & decimal timesheet hours', help: 'Calculates elapsed hours, minutes, decimal hours, and seconds (supports overnight wrap).', icon: 'bi-stopwatch', color: 'info' }
   ];
 
   async function saveCalculation(exprText, resultText, type = 'Standard') {
@@ -195,6 +237,7 @@ window.SPT.Calculator = (() => {
     activeTab = 'tools';
     activeTool = toolId;
     toolViewMode = 'tool';
+    recordRecentTool(toolId);
     renderCalculatorView();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -206,7 +249,22 @@ window.SPT.Calculator = (() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  function renderCurrencySelectHtml(id) {
+    const FC = window.SPT.FinanceCharts;
+    const cur = FC.getCurrency();
+    return `
+      <select class="form-select form-select-sm" id="${id}" aria-label="Currency" style="width:auto;">
+        ${Object.values(FC.CURRENCIES).map((c) => `<option value="${c.code}" ${c.code === cur ? 'selected' : ''}>${c.label}</option>`).join('')}
+      </select>
+    `;
+  }
+
   function renderToolsHubHtml() {
+    const favIds = getFavoriteTools();
+    const recentIds = getRecentTools();
+    const favTools = favIds.map((id) => TOOL_LIST.find((t) => t.id === id)).filter(Boolean);
+    const recentTools = recentIds.map((id) => TOOL_LIST.find((t) => t.id === id)).filter(Boolean);
+
     const filtered = TOOL_LIST.filter((t) => {
       if (toolCategoryFilter !== 'all' && t.cat !== toolCategoryFilter) return false;
       if (toolSearchQuery.trim()) {
@@ -216,26 +274,57 @@ window.SPT.Calculator = (() => {
       return true;
     });
 
+    const showQuickStrips = toolCategoryFilter === 'all' && !toolSearchQuery.trim();
+
     return `
       <div class="spt-card p-3 mb-3">
         <div class="row g-2 align-items-center">
-          <div class="col-12 col-md-5">
+          <div class="col-12 col-md-4">
             <div class="input-group">
               <span class="input-group-text bg-transparent"><i class="bi bi-search text-muted"></i></span>
               <input type="search" class="form-control" id="toolSearchInput" placeholder="Search 22 financial & utility tools..." value="${Utils.escapeHtml(toolSearchQuery)}">
             </div>
           </div>
-          <div class="col-12 col-md-7">
-            <div class="d-flex flex-wrap gap-1 justify-content-md-end" id="toolCategoryPills">
+          <div class="col-12 col-md-8 d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+            <div class="d-flex flex-wrap gap-1" id="toolCategoryPills">
               ${TOOL_CATEGORIES.map((c) => `
                 <button type="button" class="btn btn-sm ${toolCategoryFilter === c.id ? 'btn-primary' : 'btn-outline-secondary'} rounded-pill px-3" data-tool-cat="${c.id}">
                   <i class="bi ${c.icon} me-1"></i>${c.label}
                 </button>
               `).join('')}
             </div>
+            ${renderCurrencySelectHtml('hubCurrencySelect')}
           </div>
         </div>
       </div>
+
+      ${showQuickStrips && favTools.length > 0 ? `
+        <div class="spt-card p-3 mb-3">
+          <div class="small fw-bold text-muted text-uppercase mb-2"><i class="bi bi-star-fill text-warning me-1"></i>Favorite Tools</div>
+          <div class="d-flex flex-wrap gap-2">
+            ${favTools.map((t) => `
+              <button type="button" class="btn btn-sm btn-outline-warning text-body d-flex align-items-center gap-2" data-open-tool="${t.id}">
+                <i class="bi ${t.icon} text-${t.color}"></i>
+                <span class="fw-semibold">${Utils.escapeHtml(t.label)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${showQuickStrips && recentTools.length > 0 ? `
+        <div class="spt-card p-3 mb-3">
+          <div class="small fw-bold text-muted text-uppercase mb-2"><i class="bi bi-clock-history text-primary me-1"></i>Recently Used Tools</div>
+          <div class="d-flex flex-wrap gap-2">
+            ${recentTools.map((t) => `
+              <button type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2" data-open-tool="${t.id}">
+                <i class="bi ${t.icon} text-${t.color}"></i>
+                <span>${Utils.escapeHtml(t.label)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       ${filtered.length === 0 ? `
         <div class="spt-empty-state">
@@ -248,15 +337,21 @@ window.SPT.Calculator = (() => {
         <div class="row g-3" id="toolHubGrid">
           ${filtered.map((t) => {
             const catMeta = TOOL_CATEGORIES.find((c) => c.id === t.cat);
+            const isFav = favIds.includes(t.id);
             return `
               <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
-                <button type="button" class="spt-card spt-tool-hub-card p-3 w-100 h-100 text-start border d-flex flex-column justify-content-between" data-open-tool="${t.id}">
+                <div class="spt-card spt-tool-hub-card p-3 w-100 h-100 border d-flex flex-column justify-content-between" data-open-tool="${t.id}" role="button" tabindex="0">
                   <div>
                     <div class="d-flex align-items-center justify-content-between mb-2">
                       <span class="spt-stat-icon bg-${t.color}-subtle text-${t.color}" style="width:42px;height:42px;font-size:1.2rem;">
                         <i class="bi ${t.icon}"></i>
                       </span>
-                      <span class="badge bg-body-secondary text-body-secondary small">${catMeta ? catMeta.label : ''}</span>
+                      <div class="d-flex align-items-center gap-1">
+                        <span class="badge bg-body-secondary text-body-secondary small">${catMeta ? catMeta.label : ''}</span>
+                        <button type="button" class="btn btn-sm p-1 border-0 ${isFav ? 'text-warning' : 'text-muted'}" data-fav-tool="${t.id}" title="Toggle Favorite" aria-label="Toggle Favorite">
+                          <i class="bi bi-star${isFav ? '-fill' : ''}"></i>
+                        </button>
+                      </div>
                     </div>
                     <h6 class="fw-bold mb-1">${Utils.escapeHtml(t.label)}</h6>
                     <p class="small text-muted mb-0">${Utils.escapeHtml(t.desc)}</p>
@@ -265,7 +360,7 @@ window.SPT.Calculator = (() => {
                     <span>Open Calculator</span>
                     <i class="bi bi-arrow-right"></i>
                   </div>
-                </button>
+                </div>
               </div>
             `;
           }).join('')}
@@ -278,6 +373,7 @@ window.SPT.Calculator = (() => {
     const currentMeta = TOOL_LIST.find((t) => t.id === activeTool) || TOOL_LIST[0];
     const catMeta = TOOL_CATEGORIES.find((c) => c.id === currentMeta.cat);
     const groups = TOOL_CATEGORIES.filter((c) => c.id !== 'all');
+    const isFav = getFavoriteTools().includes(activeTool);
 
     return `
       <div class="spt-card p-2 p-md-3 mb-3">
@@ -287,9 +383,13 @@ window.SPT.Calculator = (() => {
               <i class="bi bi-arrow-left me-1"></i>All 22 Tools
             </button>
             <span class="badge bg-${currentMeta.color}-subtle text-${currentMeta.color} d-none d-sm-inline">${catMeta ? catMeta.label : ''}</span>
+            <button type="button" class="btn btn-sm ${isFav ? 'btn-warning' : 'btn-outline-secondary'}" id="toolShellFavBtn" title="Toggle Favorite">
+              <i class="bi bi-star${isFav ? '-fill' : ''}"></i>
+            </button>
           </div>
           <div class="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0 justify-content-end">
-            <select class="form-select form-select-sm" id="toolQuickSwitcher" aria-label="Switch Tool" style="max-width: 240px;">
+            ${renderCurrencySelectHtml('toolCurrencySelect')}
+            <select class="form-select form-select-sm" id="toolQuickSwitcher" aria-label="Switch Tool" style="max-width: 210px;">
               ${groups.map((g) => `
                 <optgroup label="${g.label}">
                   ${TOOL_LIST.filter((t) => t.cat === g.id).map((t) => `
@@ -299,11 +399,17 @@ window.SPT.Calculator = (() => {
               `).join('')}
             </select>
             <button type="button" class="btn btn-outline-secondary btn-sm" id="toolResetDefaultsBtn" title="Reset Tool Inputs">
-              <i class="bi bi-arrow-counterclockwise"></i>
+              <i class="bi bi-arrow-counterclockwise me-1"></i><span class="d-none d-md-inline">Reset</span>
             </button>
           </div>
         </div>
       </div>
+      ${currentMeta.help ? `
+        <div class="alert alert-light border small py-2 px-3 mb-3 d-flex align-items-center gap-2">
+          <i class="bi bi-lightbulb text-warning flex-shrink-0"></i>
+          <span>${Utils.escapeHtml(currentMeta.help)}</span>
+        </div>
+      ` : ''}
       <div class="spt-card p-3 p-md-4" id="calcToolWorkspace"></div>
     `;
   }
@@ -411,7 +517,7 @@ window.SPT.Calculator = (() => {
 
                 <button class="spt-calc-btn op" data-ins="%">%</button>
                 <button class="spt-calc-btn op" data-ins="abs(">|x|</button>
-                <button class="spt-calc-btn danger-soft" style="grid-column: span 2;" data-act="back"><i class="bi bi-backspace me-1"></i>Backspace</button>
+                <button class="spt-calc-btn danger-soft" style="grid-column: span 2;" data-act="back"><i class="bi bi-backspace me-1"></i>DEL</button>
               </div>
             </div>
           </div>
@@ -468,7 +574,6 @@ window.SPT.Calculator = (() => {
     container.querySelector('#calcOpenHistoryBtn')?.addEventListener('click', () => window.SPT.App.navigate('calc-history'));
     container.querySelector('#calcSeeAllHistBtn')?.addEventListener('click', () => window.SPT.App.navigate('calc-history'));
 
-    // Fast targeted toggles (no full DOM rebuild!)
     container.querySelector('#calcAngleBtn')?.addEventListener('click', (e) => {
       angleMode = angleMode === 'DEG' ? 'RAD' : 'DEG';
       const btn = e.currentTarget;
@@ -536,7 +641,7 @@ window.SPT.Calculator = (() => {
         const pane = container.querySelector('#calcToolsPane');
         if (pane) {
           pane.innerHTML = renderToolsHubHtml();
-          bindToolHubEvents(container);
+          bindCalculatorEvents(container);
           const restored = container.querySelector('#toolSearchInput');
           if (restored) {
             restored.focus();
@@ -556,9 +661,24 @@ window.SPT.Calculator = (() => {
       renderActiveTool();
       Utils.showToast('Inputs reset to defaults', 'info');
     });
+    container.querySelector('#toolShellFavBtn')?.addEventListener('click', (e) => {
+      const added = toggleFavoriteTool(activeTool);
+      const btn = e.currentTarget;
+      btn.className = `btn btn-sm ${added ? 'btn-warning' : 'btn-outline-secondary'}`;
+      btn.innerHTML = `<i class="bi bi-star${added ? '-fill' : ''}"></i>`;
+      Utils.showToast(added ? 'Added to Favorite Tools' : 'Removed from Favorite Tools', 'info');
+    });
+    container.querySelector('#toolCurrencySelect')?.addEventListener('change', (e) => {
+      window.SPT.FinanceCharts.setCurrency(e.target.value);
+      renderActiveTool();
+    });
   }
 
   function bindToolHubEvents(container) {
+    container.querySelector('#hubCurrencySelect')?.addEventListener('change', (e) => {
+      window.SPT.FinanceCharts.setCurrency(e.target.value);
+      Utils.showToast(`Currency set to ${e.target.value}`, 'info');
+    });
     container.querySelectorAll('[data-tool-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         toolCategoryFilter = btn.getAttribute('data-tool-cat');
@@ -578,8 +698,26 @@ window.SPT.Calculator = (() => {
         bindCalculatorEvents(container);
       }
     });
+    container.querySelectorAll('[data-fav-tool]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-fav-tool');
+        toggleFavoriteTool(id);
+        const pane = container.querySelector('#calcToolsPane');
+        if (pane) {
+          pane.innerHTML = renderToolsHubHtml();
+          bindCalculatorEvents(container);
+        }
+      });
+    });
     container.querySelectorAll('[data-open-tool]').forEach((card) => {
       card.addEventListener('click', () => openToolScreen(card.getAttribute('data-open-tool')));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openToolScreen(card.getAttribute('data-open-tool'));
+        }
+      });
     });
   }
 
@@ -628,7 +766,7 @@ window.SPT.Calculator = (() => {
     if (!ws) return;
 
     const toolRenderers = {
-      'home-loan': (w) => renderLoanTool(w, { title: 'Home Loan EMI Calculator', icon: 'bi-house-heart', p: 3000000, r: 8.5, years: 20 }),
+      'home-loan': (w) => renderLoanTool(w, { title: 'Home Loan EMI Calculator', icon: 'bi-house-heart', p: 2000000, r: 8.5, years: 20 }),
       'car-loan': (w) => renderLoanTool(w, { title: 'Car Loan EMI Calculator', icon: 'bi-car-front', p: 800000, r: 9.2, years: 5 }),
       'personal-loan': (w) => renderLoanTool(w, { title: 'Personal Loan EMI Calculator', icon: 'bi-person-badge', p: 300000, r: 12.5, years: 3 }),
       'overdraft': renderOverdraftTool,
@@ -659,14 +797,14 @@ window.SPT.Calculator = (() => {
   function showToolResult(ws, summaryExpr, { metrics = [], formula = '', extraHtml = '', copyText = '', saveHistory = true }, plainResult, typeLabel) {
     const box = ws.querySelector('#toolResultBox');
     if (!box) return;
-    const summaryText = copyText || `${typeLabel}: ${plainResult}\nFormula/Input: ${summaryExpr}`;
+    const summaryText = copyText || `${typeLabel}: ${plainResult}\n${metrics.map((m) => `${m.label}: ${m.value}`).join(' | ')}\nFormula: ${summaryExpr}`;
     box.className = 'spt-tool-breakdown mt-3';
     box.innerHTML = `
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <span class="fw-bold text-primary"><i class="bi bi-check2-circle me-1"></i>Detailed Calculation Breakdown</span>
         <div class="d-flex gap-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="toolSaveHistBtn"><i class="bi bi-bookmark-plus me-1"></i>Save to History</button>
-          <button type="button" class="btn btn-sm btn-outline-primary" id="toolCopyBreakdownBtn"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="toolCopyBreakdownBtn"><i class="bi bi-clipboard me-1"></i>Copy Result</button>
         </div>
       </div>
       <div class="spt-breakdown-grid mb-2">
@@ -682,7 +820,7 @@ window.SPT.Calculator = (() => {
     `;
     box.classList.remove('d-none');
     box.querySelector('#toolCopyBreakdownBtn')?.addEventListener('click', () => {
-      Utils.copyToClipboard(summaryText, 'Calculation breakdown copied');
+      Utils.copyToClipboard(summaryText, 'Calculation result copied');
     });
     box.querySelector('#toolSaveHistBtn')?.addEventListener('click', async () => {
       await saveCalculation(summaryExpr, plainResult, typeLabel);
@@ -710,36 +848,46 @@ window.SPT.Calculator = (() => {
   function bindReportButtons(ws, { filename, title, metrics, headers, rows }) {
     const FC = window.SPT.FinanceCharts;
     ws.querySelector('#finDownloadCsvBtn')?.addEventListener('click', () => {
-      FC.downloadCsvReport(filename, title, metrics, headers, rows);
+      FC.downloadReportCsv(filename, title, metrics, headers, rows);
     });
     ws.querySelector('#finPrintPdfBtn')?.addEventListener('click', () => {
-      FC.openPrintableReport(title, metrics, headers, rows);
+      FC.printReportPdf(title, metrics, headers, rows);
     });
   }
 
-  // ---- LOAN & EMI TOOL (Years, Months, Years+Months, Presets, Monthly & Yearly Schedule) ----
+  // ---- LOAN & EMI TOOL (Months/Years/Y+M, Repayment Frequency, Processing Fee, Full Amortization) ----
   function renderLoanTool(ws, { title, icon, p: defP, r: defR, years: defY }) {
     const FC = window.SPT.FinanceCharts;
-    let scheduleMode = 'auto'; // 'auto' | 'monthly' | 'yearly'
+    let scheduleMode = 'installments'; // 'installments' | 'yearly'
 
     ws.innerHTML = `
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
         <h5 class="fw-bold mb-0"><i class="bi ${icon} me-2 text-primary"></i>${title}</h5>
-        <span class="badge bg-primary-subtle text-primary">Years • Months • Y+M Supported</span>
+        <span class="badge bg-primary-subtle text-primary">Months • Years • Y+M • Frequency</span>
       </div>
-      <p class="small text-muted mb-3">Calculate EMI in Years, Months, or Years + Months with live charts, Monthly &amp; Yearly amortization, and CSV/PDF export.</p>
+      <p class="small text-muted mb-3">Accurate EMI in Months or Years, Repayment Frequency (Monthly/Quarterly/Half-Yearly/Yearly), Processing Fee, and full Amortization Schedule.</p>
 
       <div class="row g-3">
         <div class="col-12 col-md-4">
-          <label class="form-label small fw-semibold">Loan Amount</label>
+          <label class="form-label small fw-semibold">Loan Amount (${FC.CURRENCIES[FC.getCurrency()]?.symbol || '₹'})</label>
           <input type="number" step="any" min="1" class="form-control" id="emiP" value="${defP}">
         </div>
-        <div class="col-6 col-md-3">
-          <label class="form-label small fw-semibold">Interest Rate (% p.a.)</label>
+        <div class="col-6 col-md-4">
+          <label class="form-label small fw-semibold">Annual Interest Rate (% p.a.)</label>
           <input type="number" step="any" min="0" class="form-control" id="emiR" value="${defR}">
         </div>
-        <div class="col-6 col-md-5">
-          <label class="form-label small fw-semibold">Tenure Mode</label>
+        <div class="col-6 col-md-4">
+          <label class="form-label small fw-semibold">Repayment Frequency</label>
+          <select class="form-select" id="emiFreq">
+            <option value="12" selected>Monthly (12/yr)</option>
+            <option value="4">Quarterly (4/yr)</option>
+            <option value="2">Half-Yearly (2/yr)</option>
+            <option value="1">Yearly (1/yr)</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+          <label class="form-label small fw-semibold">Tenure Unit</label>
           <div class="btn-group w-100" role="group">
             <input type="radio" class="btn-check" name="emiMode" id="emiModeY" value="years" checked>
             <label class="btn btn-outline-primary btn-sm" for="emiModeY">Years</label>
@@ -750,40 +898,52 @@ window.SPT.Calculator = (() => {
           </div>
         </div>
 
-        <div class="col-12 col-md-6" id="emiSingleTenWrap">
-          <label class="form-label small fw-semibold" id="emiTenLabel">Tenure (Years — decimals ok, e.g. 1.5)</label>
+        <div class="col-12 col-md-4" id="emiSingleTenWrap">
+          <label class="form-label small fw-semibold" id="emiTenLabel">Loan Tenure (Years)</label>
           <input type="number" step="any" min="0.1" class="form-control" id="emiTen" value="${defY}">
         </div>
 
-        <div class="col-12 col-md-6 d-none" id="emiYmWrap">
-          <label class="form-label small fw-semibold">Tenure (Years + Months)</label>
+        <div class="col-12 col-md-4 d-none" id="emiYmWrap">
+          <label class="form-label small fw-semibold">Loan Tenure (Years + Months)</label>
           <div class="input-group">
-            <input type="number" step="1" min="0" class="form-control" id="emiTenY" value="${defY}" placeholder="Years">
+            <input type="number" step="1" min="0" class="form-control" id="emiTenY" value="${defY}" placeholder="Yrs">
             <span class="input-group-text">Yrs</span>
-            <input type="number" step="1" min="0" max="11" class="form-control" id="emiTenM" value="0" placeholder="Months">
+            <input type="number" step="1" min="0" max="11" class="form-control" id="emiTenM" value="0" placeholder="Mos">
             <span class="input-group-text">Mos</span>
           </div>
         </div>
 
-        <div class="col-12 col-md-6 d-flex align-items-end">
-          <div class="w-100">
-            <div class="small fw-semibold text-muted mb-1">Quick Tenure Presets</div>
-            <div class="d-flex flex-wrap gap-1" id="emiPresets">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="6">6M</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="12">1Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="18">18M</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="24">2Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="36">3Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="60">5Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="120">10Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="180">15Y</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="240">20Y</button>
-            </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label small fw-semibold">Processing Fee (Optional)</label>
+          <div class="input-group">
+            <input type="number" step="any" min="0" class="form-control" id="emiFee" value="0">
+            <select class="form-select" id="emiFeeType" style="max-width:95px;">
+              <option value="pct" selected>%</option>
+              <option value="flat">Flat</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <div class="small fw-semibold text-muted mb-1">Quick Tenure Presets</div>
+          <div class="d-flex flex-wrap gap-1" id="emiPresets">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="6">6M</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="12">12M (1Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="18">18M</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="24">24M (2Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="36">36M (3Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="60">60M (5Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="120">120M (10Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="180">180M (15Y)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-m="240">240M (20Y)</button>
           </div>
         </div>
       </div>
 
-      <button class="btn btn-primary mt-3" id="emiCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save to History</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="emiCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate EMI</button>
+        <button class="btn btn-outline-secondary" id="emiResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
 
@@ -813,50 +973,88 @@ window.SPT.Calculator = (() => {
     const runCalc = (saveToHistory = false) => {
       const p = parseFloat(ws.querySelector('#emiP').value);
       const annualR = parseFloat(ws.querySelector('#emiR').value);
-      const n = getTenureMonths();
-      if (Number.isNaN(p) || Number.isNaN(annualR) || Number.isNaN(n) || p <= 0 || n <= 0 || annualR < 0) {
-        if (saveToHistory) Utils.showToast('Enter valid loan amount, interest rate, and tenure (> 0 months)', 'error');
+      const totalMonths = getTenureMonths();
+      const freq = parseInt(ws.querySelector('#emiFreq').value, 10) || 12;
+      const feeRaw = parseFloat(ws.querySelector('#emiFee').value) || 0;
+      const feeType = ws.querySelector('#emiFeeType').value;
+
+      if (Number.isNaN(p) || Number.isNaN(annualR) || Number.isNaN(totalMonths) || p <= 0 || totalMonths <= 0 || annualR < 0 || feeRaw < 0) {
+        if (saveToHistory) Utils.showToast('Enter valid loan amount, interest rate, and tenure (> 0)', 'error');
         return;
       }
-      const r = annualR / 12 / 100;
-      const emi = r === 0 ? p / n : (p * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
-      const totalPay = emi * n;
-      const totalInt = totalPay - p;
+
+      const periods = Math.max(1, Math.round((totalMonths / 12) * freq));
+      const rPerPeriod = annualR / freq / 100;
+      const instEmi = rPerPeriod === 0
+        ? p / periods
+        : (p * rPerPeriod * Math.pow(1 + rPerPeriod, periods)) / (Math.pow(1 + rPerPeriod, periods) - 1);
+
+      const monthlyEq = (instEmi * freq) / 12;
+      const totalLoanPay = instEmi * periods;
+      const totalInt = Math.max(0, totalLoanPay - p);
+      const procFee = feeType === 'pct' ? (p * feeRaw) / 100 : feeRaw;
+      const grandTotalPay = totalLoanPay + procFee;
+      const intToPrinRatio = (totalInt / p) * 100;
 
       let bal = p;
-      const monthRows = [];
+      const instRows = [];
       const yearRows = [];
-      let yrPrin = 0, yrInt = 0;
+      let yrOpen = p, yrPrin = 0, yrInt = 0, yrEmi = 0;
 
-      for (let m = 1; m <= n; m++) {
-        const mInt = bal * r;
-        const mPrin = emi - mInt;
-        bal = Math.max(0, bal - mPrin);
-        monthRows.push({ month: m, prin: mPrin, int: mInt, total: emi, bal });
+      for (let k = 1; k <= periods; k++) {
+        const openBal = bal;
+        const mInt = openBal * rPerPeriod;
+        let mPrin = instEmi - mInt;
+        if (k === periods || mPrin > openBal) mPrin = openBal;
+        const closeBal = Math.max(0, openBal - mPrin);
+        const actualEmi = mPrin + mInt;
+        instRows.push({
+          num: k,
+          open: openBal,
+          prin: mPrin,
+          int: mInt,
+          emi: actualEmi,
+          close: closeBal
+        });
+        bal = closeBal;
+
         yrPrin += mPrin;
         yrInt += mInt;
-        if (m % 12 === 0 || m === n) {
-          yearRows.push({ year: Math.ceil(m / 12), prin: yrPrin, int: yrInt, total: yrPrin + yrInt, bal });
-          yrPrin = 0; yrInt = 0;
+        yrEmi += actualEmi;
+        if (k % freq === 0 || k === periods) {
+          yearRows.push({
+            year: Math.ceil(k / freq),
+            open: yrOpen,
+            prin: yrPrin,
+            int: yrInt,
+            emi: yrEmi,
+            close: closeBal
+          });
+          yrOpen = closeBal;
+          yrPrin = 0; yrInt = 0; yrEmi = 0;
         }
       }
 
-      const activeSched = scheduleMode === 'auto' ? (n <= 36 ? 'monthly' : 'yearly') : scheduleMode;
-      const yrsWhole = Math.floor(n / 12);
-      const mosRem = n % 12;
-      const tenureDisplay = `${n} Month${n > 1 ? 's' : ''}${yrsWhole > 0 ? ` (${yrsWhole}y${mosRem ? ` ${mosRem}m` : ''})` : ''}`;
+      const freqLabel = { 12: 'Monthly', 4: 'Quarterly', 2: 'Half-Yearly', 1: 'Yearly' }[freq] || 'Monthly';
+      const yrsWhole = Math.floor(totalMonths / 12);
+      const mosRem = totalMonths % 12;
+      const tenureDisplay = `${totalMonths} Month${totalMonths > 1 ? 's' : ''}${yrsWhole > 0 ? ` (${yrsWhole}y${mosRem ? ` ${mosRem}m` : ''})` : ''}`;
 
       const metrics = [
-        { label: 'Monthly EMI', value: FC.fmtMoney(emi), highlight: true },
+        { label: `${freqLabel} EMI`, value: FC.fmtMoney(instEmi), highlight: true },
+        ...(freq !== 12 ? [{ label: 'Monthly Equivalent', value: FC.fmtMoney(monthlyEq) }] : []),
         { label: 'Principal Amount', value: FC.fmtMoney(p) },
-        { label: 'Total Interest', value: FC.fmtMoney(totalInt) },
-        { label: 'Total Payable', value: FC.fmtMoney(totalPay) },
-        { label: 'Tenure', value: tenureDisplay }
+        { label: 'Total Interest Payable', value: FC.fmtMoney(totalInt) },
+        ...(procFee > 0 ? [{ label: 'Processing Fee', value: FC.fmtMoney(procFee) }] : []),
+        { label: 'Total Amount Payable', value: FC.fmtMoney(grandTotalPay) },
+        { label: 'Loan Tenure', value: tenureDisplay },
+        { label: 'Interest-to-Principal', value: `${intToPrinRatio.toFixed(2)}%` }
       ];
 
-      const tableRowsHtml = activeSched === 'monthly'
-        ? monthRows.map((m) => `<tr><td>Month ${m.month}</td><td>${FC.fmtMoney(m.prin)}</td><td>${FC.fmtMoney(m.int)}</td><td>${FC.fmtMoney(m.total)}</td><td>${FC.fmtMoney(m.bal)}</td></tr>`).join('')
-        : yearRows.map((y) => `<tr><td>Year ${y.year}</td><td>${FC.fmtMoney(y.prin)}</td><td>${FC.fmtMoney(y.int)}</td><td>${FC.fmtMoney(y.total)}</td><td>${FC.fmtMoney(y.bal)}</td></tr>`).join('');
+      const isInst = scheduleMode === 'installments';
+      const tableRowsHtml = isInst
+        ? instRows.map((row) => `<tr><td>#${row.num}</td><td>${FC.fmtMoney(row.open)}</td><td>${FC.fmtMoney(row.prin)}</td><td>${FC.fmtMoney(row.int)}</td><td>${FC.fmtMoney(row.emi)}</td><td>${FC.fmtMoney(row.close)}</td></tr>`).join('')
+        : yearRows.map((row) => `<tr><td>Year ${row.year}</td><td>${FC.fmtMoney(row.open)}</td><td>${FC.fmtMoney(row.prin)}</td><td>${FC.fmtMoney(row.int)}</td><td>${FC.fmtMoney(row.emi)}</td><td>${FC.fmtMoney(row.close)}</td></tr>`).join('');
 
       const chartsHtml = `
         <div class="row g-3 mt-1">
@@ -867,8 +1065,8 @@ window.SPT.Calculator = (() => {
           <div class="d-flex align-items-center gap-2">
             <strong class="small">Amortization Schedule</strong>
             <div class="btn-group btn-group-sm" role="group">
-              <button type="button" class="btn ${activeSched === 'monthly' ? 'btn-primary' : 'btn-outline-secondary'}" id="emiSchedMonthlyBtn">Monthly (${monthRows.length})</button>
-              <button type="button" class="btn ${activeSched === 'yearly' ? 'btn-primary' : 'btn-outline-secondary'}" id="emiSchedYearlyBtn">Yearly (${yearRows.length})</button>
+              <button type="button" class="btn ${isInst ? 'btn-primary' : 'btn-outline-secondary'}" id="emiSchedInstBtn">Installments (${instRows.length})</button>
+              <button type="button" class="btn ${!isInst ? 'btn-primary' : 'btn-outline-secondary'}" id="emiSchedYearlyBtn">Yearly (${yearRows.length})</button>
             </div>
           </div>
           <div class="d-flex gap-2">
@@ -876,22 +1074,24 @@ window.SPT.Calculator = (() => {
             <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
           </div>
         </div>
-        <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+        <div class="table-responsive" style="max-height: 340px; overflow-y: auto;">
           <table class="table table-sm table-bordered mb-0 small">
-            <thead class="table-light sticky-top"><tr><th>${activeSched === 'monthly' ? 'Month' : 'Year'}</th><th>Principal Paid</th><th>Interest Paid</th><th>Total Paid</th><th>Ending Balance</th></tr></thead>
+            <thead class="table-light sticky-top"><tr><th>${isInst ? 'Installment' : 'Year'}</th><th>Opening Balance</th><th>Principal</th><th>Interest</th><th>EMI Amount</th><th>Closing Balance</th></tr></thead>
             <tbody>${tableRowsHtml}</tbody>
           </table>
         </div>`;
 
-      showToolResult(ws, `${title}(P=${p}, R=${annualR}%, N=${n}m)`, {
+      showToolResult(ws, `${title}(P=${p}, R=${annualR}%, ${totalMonths}m, ${freqLabel})`, {
         metrics,
-        formula: `EMI = P × r × (1+r)^n / ((1+r)^n − 1), r = ${(r * 100).toFixed(4)}%/mo, n = ${n} months`,
+        formula: rPerPeriod === 0
+          ? `0% Interest: EMI = ${p} ÷ ${periods} installments = ${instEmi.toFixed(2)}`
+          : `EMI = P × r × (1+r)^n / ((1+r)^n − 1), r = ${(rPerPeriod * 100).toFixed(4)}%/period, n = ${periods} installments`,
         extraHtml: chartsHtml,
-        saveHistory
-      }, `EMI: ${emi.toFixed(2)}`, title);
+        saveHistory: saveToHistory
+      }, `${freqLabel} EMI: ${FC.fmtMoney(instEmi)}`, title);
 
-      ws.querySelector('#emiSchedMonthlyBtn')?.addEventListener('click', () => {
-        scheduleMode = 'monthly';
+      ws.querySelector('#emiSchedInstBtn')?.addEventListener('click', () => {
+        scheduleMode = 'installments';
         runCalc(false);
       });
       ws.querySelector('#emiSchedYearlyBtn')?.addEventListener('click', () => {
@@ -899,15 +1099,15 @@ window.SPT.Calculator = (() => {
         runCalc(false);
       });
 
-      const exportRows = activeSched === 'monthly'
-        ? monthRows.map((m) => [`Month ${m.month}`, m.prin.toFixed(2), m.int.toFixed(2), m.total.toFixed(2), m.bal.toFixed(2)])
-        : yearRows.map((y) => [`Year ${y.year}`, y.prin.toFixed(2), y.int.toFixed(2), y.total.toFixed(2), y.bal.toFixed(2)]);
+      const exportRows = isInst
+        ? instRows.map((r) => [`#${r.num}`, r.open.toFixed(2), r.prin.toFixed(2), r.int.toFixed(2), r.emi.toFixed(2), r.close.toFixed(2)])
+        : yearRows.map((r) => [`Year ${r.year}`, r.open.toFixed(2), r.prin.toFixed(2), r.int.toFixed(2), r.emi.toFixed(2), r.close.toFixed(2)]);
 
       bindReportButtons(ws, {
-        filename: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${activeSched}.csv`,
-        title: `${title} (${activeSched === 'monthly' ? 'Monthly' : 'Yearly'} Schedule)`,
+        filename: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${scheduleMode}.csv`,
+        title: `${title} (${isInst ? 'Installment' : 'Yearly'} Schedule)`,
         metrics,
-        headers: [activeSched === 'monthly' ? 'Month' : 'Year', 'Principal Paid', 'Interest Paid', 'Total Paid', 'Ending Balance'],
+        headers: [isInst ? 'Installment #' : 'Year', 'Opening Balance', 'Principal Component', 'Interest Component', 'EMI Amount', 'Closing Balance'],
         rows: exportRows
       });
     };
@@ -925,11 +1125,11 @@ window.SPT.Calculator = (() => {
           ymWrap.classList.add('d-none');
           singleWrap.classList.remove('d-none');
           if (mode === 'years') {
-            tenLabel.textContent = 'Tenure (Years — decimals ok, e.g. 1.5)';
+            tenLabel.textContent = 'Loan Tenure (Years)';
             tenInput.step = 'any';
             tenInput.value = Number((prevMonths / 12).toFixed(2));
           } else {
-            tenLabel.textContent = 'Tenure (Total Months)';
+            tenLabel.textContent = 'Loan Tenure (Months)';
             tenInput.step = '1';
             tenInput.value = prevMonths;
           }
@@ -955,7 +1155,8 @@ window.SPT.Calculator = (() => {
     });
 
     ws.querySelector('#emiCalcBtn').addEventListener('click', () => runCalc(true));
-    bindLiveTool(ws, ['#emiP', '#emiR', '#emiTen', '#emiTenY', '#emiTenM'], runCalc);
+    ws.querySelector('#emiResetBtn').addEventListener('click', () => renderLoanTool(ws, { title, icon, p: defP, r: defR, years: defY }));
+    bindLiveTool(ws, ['#emiP', '#emiR', '#emiTen', '#emiTenY', '#emiTenM', '#emiFreq', '#emiFee', '#emiFeeType'], runCalc);
     runCalc(false);
   }
 
@@ -964,14 +1165,17 @@ window.SPT.Calculator = (() => {
     const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-wallet2 me-2 text-primary"></i>Overdraft (OD) Interest Calculator</h5>
-      <p class="small text-muted mb-3">Calculates daily overdraft interest cost, utilization ratio, effective annual cost, and monthly/annual projection.</p>
+      <p class="small text-muted mb-3">Calculates daily overdraft interest cost, utilization ratio, effective annual cost, and 12-month projection.</p>
       <div class="row g-3">
         <div class="col-md-3"><label class="form-label small fw-semibold">Sanctioned OD Limit</label><input type="number" step="any" class="form-control" id="odLimit" value="500000"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Utilized Amount</label><input type="number" step="any" class="form-control" id="odUsed" value="200000"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Annual Interest (%)</label><input type="number" step="any" class="form-control" id="odRate" value="11.5"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Days Utilized</label><input type="number" step="1" class="form-control" id="odDays" value="45"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="odCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="odCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="odResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1007,7 +1211,7 @@ window.SPT.Calculator = (() => {
           <div class="col-12 col-xl-7">${FC.renderStackedBarSvg(monthRows, { labelKey: 'label', aKey: 'used', bKey: 'int', aLabel: 'Principal Used', bLabel: 'Cumulative Interest', colorA: '#4f46e5', colorB: '#f59e0b' })}</div>
         </div>
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-2">
-          <strong class="small">12-Month Overdraft Interest Projection (at current utilization)</strong>
+          <strong class="small">12-Month Overdraft Interest Projection</strong>
           <div class="d-flex gap-2">
             <button type="button" class="btn btn-sm btn-outline-success" id="finDownloadCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
             <button type="button" class="btn btn-sm btn-outline-primary" id="finPrintPdfBtn"><i class="bi bi-file-pdf me-1"></i>Print / PDF</button>
@@ -1025,7 +1229,7 @@ window.SPT.Calculator = (() => {
         formula: `Daily Interest = (${used} × ${r}%) ÷ 365 = ${dailyInt.toFixed(2)}/day; ${days} days = ${periodInt.toFixed(2)}`,
         extraHtml,
         saveHistory: saveToHistory
-      }, `OD Interest: ${periodInt.toFixed(2)}`, 'Overdraft Calculator');
+      }, `OD Interest: ${FC.fmtMoney(periodInt)}`, 'Overdraft Calculator');
 
       bindReportButtons(ws, {
         filename: 'overdraft_interest_report.csv',
@@ -1036,11 +1240,12 @@ window.SPT.Calculator = (() => {
       });
     };
     ws.querySelector('#odCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#odResetBtn').addEventListener('click', () => renderOverdraftTool(ws));
     bindLiveTool(ws, ['#odLimit', '#odUsed', '#odRate', '#odDays'], runCalc);
     runCalc(false);
   }
 
-  // ---- FIXED DEPOSIT (FD) - Years, Months, Days ----
+  // ---- FIXED DEPOSIT (FD) ----
   function renderFdTool(ws) {
     const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
@@ -1057,7 +1262,10 @@ window.SPT.Calculator = (() => {
           <select class="form-select" id="fdN"><option value="4" selected>Quarterly</option><option value="12">Monthly</option><option value="2">Half-Yearly</option><option value="1">Yearly</option></select>
         </div>
       </div>
-      <button class="btn btn-primary mt-3" id="fdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="fdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="fdResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1111,7 +1319,7 @@ window.SPT.Calculator = (() => {
         formula: `A = ${p} × (1 + ${r.toFixed(4)}/${n})^(${n}×${t.toFixed(3)}) = ${maturity.toFixed(2)}`,
         extraHtml,
         saveHistory: saveToHistory
-      }, `Maturity: ${maturity.toFixed(2)}`, 'FD Calculator');
+      }, `Maturity: ${FC.fmtMoney(maturity)}`, 'FD Calculator');
 
       bindReportButtons(ws, {
         filename: 'fd_maturity_report.csv',
@@ -1122,11 +1330,12 @@ window.SPT.Calculator = (() => {
       });
     };
     ws.querySelector('#fdCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#fdResetBtn').addEventListener('click', () => renderFdTool(ws));
     bindLiveTool(ws, ['#fdP', '#fdR', '#fdT', '#fdUnit', '#fdN'], runCalc);
     runCalc(false);
   }
 
-  // ---- RECURRING DEPOSIT (RD) - Years or Months ----
+  // ---- RECURRING DEPOSIT (RD) ----
   function renderRdTool(ws) {
     const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
@@ -1140,7 +1349,10 @@ window.SPT.Calculator = (() => {
           <select class="form-select" id="rdUnit"><option value="years" selected>Years</option><option value="months">Months</option></select>
         </div>
       </div>
-      <button class="btn btn-primary mt-3" id="rdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="rdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="rdResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1208,7 +1420,7 @@ window.SPT.Calculator = (() => {
         formula: `Quarterly compounded RD across ${months} monthly installments of ${mAmt} at ${rPct}% p.a.`,
         extraHtml,
         saveHistory: saveToHistory
-      }, `Maturity: ${maturity.toFixed(2)}`, 'RD Calculator');
+      }, `Maturity: ${FC.fmtMoney(maturity)}`, 'RD Calculator');
 
       bindReportButtons(ws, {
         filename: 'rd_maturity_report.csv',
@@ -1219,11 +1431,12 @@ window.SPT.Calculator = (() => {
       });
     };
     ws.querySelector('#rdCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#rdResetBtn').addEventListener('click', () => renderRdTool(ws));
     bindLiveTool(ws, ['#rdP', '#rdR', '#rdTen', '#rdUnit'], runCalc);
     runCalc(false);
   }
 
-  // ---- MUTUAL FUND (SIP & Lumpsum, Years/Months + Step-Up %) ----
+  // ---- MUTUAL FUND (SIP & Lumpsum) ----
   function renderMutualFundTool(ws) {
     const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
@@ -1243,7 +1456,10 @@ window.SPT.Calculator = (() => {
         </div>
         <div class="col-md-2" id="mfStepWrap"><label class="form-label small fw-semibold">Step-Up (%/yr)</label><input type="number" step="any" min="0" class="form-control" id="mfStep" value="0"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="mfCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="mfCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="mfResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
 
@@ -1329,7 +1545,7 @@ window.SPT.Calculator = (() => {
           : `FV = ${amt} × (1 + ${rPct}%)^(${(months / 12).toFixed(2)})`,
         extraHtml,
         saveHistory: saveToHistory
-      }, `Total: ${last.total.toFixed(2)}`, `Mutual Fund (${mode.toUpperCase()})`);
+      }, `Total: ${FC.fmtMoney(last.total)}`, `Mutual Fund (${mode.toUpperCase()})`);
 
       bindReportButtons(ws, {
         filename: `mutual_fund_${mode}_report.csv`,
@@ -1348,12 +1564,14 @@ window.SPT.Calculator = (() => {
       runCalc(false);
     });
     ws.querySelector('#mfCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#mfResetBtn').addEventListener('click', () => renderMutualFundTool(ws));
     bindLiveTool(ws, ['#mfAmt', '#mfRate', '#mfTen', '#mfUnit', '#mfStep'], runCalc);
     runCalc(false);
   }
 
   // ---- GST ----
   function renderGstTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-receipt me-2 text-primary"></i>GST Calculator</h5>
       <p class="small text-muted mb-3">Compute GST-exclusive or GST-inclusive price with CGST &amp; SGST split.</p>
@@ -1372,7 +1590,10 @@ window.SPT.Calculator = (() => {
           </select>
         </div>
       </div>
-      <button class="btn btn-primary mt-3" id="gstCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="gstCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="gstResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1397,15 +1618,15 @@ window.SPT.Calculator = (() => {
       }
       showToolResult(ws, `GST(${amt}, ${rate}%, ${mode})`, {
         metrics: [
-          { label: 'Base / Net Amount', value: base.toFixed(2) },
-          { label: `Total GST (${rate}%)`, value: gst.toFixed(2) },
-          { label: `CGST (${(rate / 2).toFixed(2)}%)`, value: (gst / 2).toFixed(2) },
-          { label: `SGST (${(rate / 2).toFixed(2)}%)`, value: (gst / 2).toFixed(2) },
-          { label: 'Gross Total', value: total.toFixed(2), highlight: true }
+          { label: 'Base / Net Amount', value: FC.fmtMoney(base) },
+          { label: `Total GST (${rate}%)`, value: FC.fmtMoney(gst) },
+          { label: `CGST (${(rate / 2).toFixed(2)}%)`, value: FC.fmtMoney(gst / 2) },
+          { label: `SGST (${(rate / 2).toFixed(2)}%)`, value: FC.fmtMoney(gst / 2) },
+          { label: 'Gross Total', value: FC.fmtMoney(total), highlight: true }
         ],
         formula,
         saveHistory: saveToHistory
-      }, `Total: ${total.toFixed(2)} (GST: ${gst.toFixed(2)})`, 'GST');
+      }, `Total: ${FC.fmtMoney(total)}`, 'GST');
     };
     ws.querySelectorAll('[data-gst-rate]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -1414,12 +1635,14 @@ window.SPT.Calculator = (() => {
       });
     });
     ws.querySelector('#gstCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#gstResetBtn').addEventListener('click', () => renderGstTool(ws));
     bindLiveTool(ws, ['#gstAmt', '#gstRate', '#gstMode'], runCalc);
     runCalc(false);
   }
 
   // ---- DISCOUNT ----
   function renderDiscountTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-tag me-2 text-primary"></i>Discount Calculator</h5>
       <p class="small text-muted mb-3">Calculate final sale price, total savings, and optional post-discount tax.</p>
@@ -1428,14 +1651,17 @@ window.SPT.Calculator = (() => {
         <div class="col-md-4"><label class="form-label small fw-semibold">Discount (%)</label><input type="number" step="any" class="form-control" id="discPct" value="20"></div>
         <div class="col-md-4"><label class="form-label small fw-semibold">Tax After Discount (%)</label><input type="number" step="any" class="form-control" id="discTax" value="0"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="discCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="discCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="discResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
       const price = parseFloat(ws.querySelector('#discPrice').value);
       const pct = parseFloat(ws.querySelector('#discPct').value);
       const tax = parseFloat(ws.querySelector('#discTax').value) || 0;
-      if (Number.isNaN(price) || Number.isNaN(pct) || price < 0 || pct < 0) {
+      if (Number.isNaN(price) || Number.isNaN(pct) || price < 0 || pct < 0 || tax < 0) {
         if (saveToHistory) Utils.showToast('Enter valid price and discount', 'error');
         return;
       }
@@ -1445,16 +1671,17 @@ window.SPT.Calculator = (() => {
       const finalPrice = afterDisc + taxAmt;
       showToolResult(ws, `Discount(${price} - ${pct}%)`, {
         metrics: [
-          { label: 'Original Price', value: price.toFixed(2) },
-          { label: 'You Save', value: saved.toFixed(2) },
-          { label: 'Discounted Price', value: afterDisc.toFixed(2) },
-          { label: 'Final Payable', value: finalPrice.toFixed(2), highlight: true }
+          { label: 'Original Price', value: FC.fmtMoney(price) },
+          { label: 'You Save', value: FC.fmtMoney(saved) },
+          { label: 'Discounted Price', value: FC.fmtMoney(afterDisc) },
+          { label: 'Final Payable', value: FC.fmtMoney(finalPrice), highlight: true }
         ],
         formula: `Savings = ${price} × ${pct}% = ${saved.toFixed(2)}; Final = (${price} − ${saved.toFixed(2)}) + ${taxAmt.toFixed(2)} tax = ${finalPrice.toFixed(2)}`,
         saveHistory: saveToHistory
-      }, `${finalPrice.toFixed(2)} (Saved ${saved.toFixed(2)})`, 'Discount');
+      }, `${FC.fmtMoney(finalPrice)} (Saved ${FC.fmtMoney(saved)})`, 'Discount');
     };
     ws.querySelector('#discCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#discResetBtn').addEventListener('click', () => renderDiscountTool(ws));
     bindLiveTool(ws, ['#discPrice', '#discPct', '#discTax'], runCalc);
     runCalc(false);
   }
@@ -1477,7 +1704,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-4"><label class="form-label small fw-semibold">Value X</label><input type="number" step="any" class="form-control" id="pctX" value="25"></div>
         <div class="col-md-4"><label class="form-label small fw-semibold">Value Y</label><input type="number" step="any" class="form-control" id="pctY" value="200"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="pctCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="pctCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="pctResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1494,13 +1724,13 @@ window.SPT.Calculator = (() => {
         formula = `(${x} ÷ 100) × ${y} = ${res}`;
         expr = `${x}% of ${y}`;
       } else if (mode === 'whatpct') {
-        if (y === 0) return;
+        if (y === 0) { if (saveToHistory) Utils.showToast('Value Y cannot be 0', 'error'); return; }
         res = (x / y) * 100;
         formula = `(${x} ÷ ${y}) × 100 = ${res.toFixed(4)}%`;
         expr = `${x} is ?% of ${y}`;
         label = 'Percentage';
       } else if (mode === 'change') {
-        if (x === 0) return;
+        if (x === 0) { if (saveToHistory) Utils.showToast('Value X cannot be 0', 'error'); return; }
         res = ((y - x) / Math.abs(x)) * 100;
         formula = `((${y} − ${x}) ÷ |${x}|) × 100 = ${res.toFixed(4)}%`;
         expr = `% change ${x} → ${y}`;
@@ -1522,12 +1752,14 @@ window.SPT.Calculator = (() => {
       }, out, 'Percentage');
     };
     ws.querySelector('#pctCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#pctResetBtn').addEventListener('click', () => renderPercentageTool(ws));
     bindLiveTool(ws, ['#pctMode', '#pctX', '#pctY'], runCalc);
     runCalc(false);
   }
 
   // ---- PROFIT & LOSS ----
   function renderProfitLossTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Profit &amp; Loss Calculator</h5>
       <p class="small text-muted mb-3">Computes net profit/loss, profit margin on selling price, and markup on cost price.</p>
@@ -1536,15 +1768,18 @@ window.SPT.Calculator = (() => {
         <div class="col-md-4"><label class="form-label small fw-semibold">Selling Price (SP)</label><input type="number" step="any" class="form-control" id="plSp" value="650"></div>
         <div class="col-md-4"><label class="form-label small fw-semibold">Quantity (Units)</label><input type="number" step="1" class="form-control" id="plQty" value="1"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="plCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="plCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="plResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
       const cp = parseFloat(ws.querySelector('#plCp').value);
       const sp = parseFloat(ws.querySelector('#plSp').value);
       const qty = parseInt(ws.querySelector('#plQty').value, 10) || 1;
-      if (Number.isNaN(cp) || Number.isNaN(sp) || cp <= 0) {
-        if (saveToHistory) Utils.showToast('Enter valid positive Cost Price and Selling Price', 'error');
+      if (Number.isNaN(cp) || Number.isNaN(sp) || cp <= 0 || qty < 1) {
+        if (saveToHistory) Utils.showToast('Enter valid positive Cost Price and Quantity', 'error');
         return;
       }
       const diff = (sp - cp) * qty;
@@ -1553,22 +1788,24 @@ window.SPT.Calculator = (() => {
       const status = diff >= 0 ? 'Profit' : 'Loss';
       showToolResult(ws, `P&L(CP=${cp}, SP=${sp}, Qty=${qty})`, {
         metrics: [
-          { label: `Total ${status}`, value: Math.abs(diff).toFixed(2), highlight: true },
+          { label: `Total ${status}`, value: FC.fmtMoney(Math.abs(diff)), highlight: true },
           { label: `${status} % (Markup on CP)`, value: `${Math.abs(pctOnCp).toFixed(2)}%` },
           { label: 'Profit Margin (on SP)', value: `${marginOnSp.toFixed(2)}%` },
-          { label: 'Total Revenue', value: (sp * qty).toFixed(2) }
+          { label: 'Total Revenue', value: FC.fmtMoney(sp * qty) }
         ],
         formula: `(${sp} − ${cp}) × ${qty} = ${diff.toFixed(2)}; Markup = ${pctOnCp.toFixed(2)}%`,
         saveHistory: saveToHistory
-      }, `${status}: ${Math.abs(diff).toFixed(2)} (${Math.abs(pctOnCp).toFixed(2)}%)`, 'Profit & Loss');
+      }, `${status}: ${FC.fmtMoney(Math.abs(diff))} (${Math.abs(pctOnCp).toFixed(2)}%)`, 'Profit & Loss');
     };
     ws.querySelector('#plCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#plResetBtn').addEventListener('click', () => renderProfitLossTool(ws));
     bindLiveTool(ws, ['#plCp', '#plSp', '#plQty'], runCalc);
     runCalc(false);
   }
 
-  // ---- SIMPLE INTEREST (Years, Months, Days) ----
+  // ---- SIMPLE INTEREST ----
   function renderSimpleInterestTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-cash-coin me-2 text-primary"></i>Simple Interest Calculator</h5>
       <p class="small text-muted mb-3">Calculate total simple interest and maturity in Years, Months, or Days.</p>
@@ -1580,7 +1817,10 @@ window.SPT.Calculator = (() => {
           <select class="form-select" id="siUnit"><option value="years" selected>Years</option><option value="months">Months</option><option value="days">Days</option></select>
         </div>
       </div>
-      <button class="btn btn-primary mt-3" id="siCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="siCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="siResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1599,22 +1839,24 @@ window.SPT.Calculator = (() => {
       const monthlyInt = yearlyInt / 12;
       showToolResult(ws, `SI(${p}, ${r}%, ${rawT} ${unit})`, {
         metrics: [
-          { label: 'Total Interest', value: si.toFixed(2) },
-          { label: 'Maturity Amount', value: total.toFixed(2), highlight: true },
-          { label: 'Yearly Interest', value: yearlyInt.toFixed(2) },
-          { label: 'Monthly Interest', value: monthlyInt.toFixed(2) }
+          { label: 'Total Interest', value: FC.fmtMoney(si) },
+          { label: 'Maturity Amount', value: FC.fmtMoney(total), highlight: true },
+          { label: 'Yearly Interest', value: FC.fmtMoney(yearlyInt) },
+          { label: 'Monthly Interest', value: FC.fmtMoney(monthlyInt) }
         ],
         formula: `SI = (${p} × ${r} × ${t.toFixed(3)}) ÷ 100 = ${si.toFixed(2)}; Total = ${total.toFixed(2)}`,
         saveHistory: saveToHistory
-      }, `Total: ${total.toFixed(2)} (Interest: ${si.toFixed(2)})`, 'Simple Interest');
+      }, `Total: ${FC.fmtMoney(total)}`, 'Simple Interest');
     };
     ws.querySelector('#siCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#siResetBtn').addEventListener('click', () => renderSimpleInterestTool(ws));
     bindLiveTool(ws, ['#siP', '#siR', '#siT', '#siUnit'], runCalc);
     runCalc(false);
   }
 
-  // ---- COMPOUND INTEREST (Years, Months) ----
+  // ---- COMPOUND INTEREST ----
   function renderCompoundInterestTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-piggy-bank me-2 text-primary"></i>Compound Interest Calculator</h5>
       <p class="small text-muted mb-3">Includes effective annual yield (APY) and compounding growth in Years or Months.</p>
@@ -1629,7 +1871,10 @@ window.SPT.Calculator = (() => {
           <select class="form-select" id="ciN"><option value="1">Yearly</option><option value="2">Half-Yearly</option><option value="4" selected>Quarterly</option><option value="12">Monthly</option></select>
         </div>
       </div>
-      <button class="btn btn-primary mt-3" id="ciCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="ciCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="ciResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1653,23 +1898,24 @@ window.SPT.Calculator = (() => {
         const rows = [];
         for (let y = 1; y <= yearsInt; y++) {
           const amtY = p * Math.pow(1 + r / n, n * y);
-          rows.push(`<tr><td>Year ${y}</td><td>${(amtY - p).toFixed(2)}</td><td>${amtY.toFixed(2)}</td></tr>`);
+          rows.push(`<tr><td>Year ${y}</td><td>${FC.fmtMoney(amtY - p)}</td><td>${FC.fmtMoney(amtY)}</td></tr>`);
         }
         yrHtml = `<div class="table-responsive mt-2"><table class="table table-sm table-bordered mb-0 small"><thead><tr><th>Year</th><th>Cumulative Interest</th><th>Balance</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
       }
       showToolResult(ws, `CI(${p}, ${(r * 100).toFixed(1)}%, ${rawT} ${unit}, n=${n})`, {
         metrics: [
-          { label: 'Maturity Amount', value: total.toFixed(2), highlight: true },
-          { label: 'Compound Interest', value: ci.toFixed(2) },
+          { label: 'Maturity Amount', value: FC.fmtMoney(total), highlight: true },
+          { label: 'Compound Interest', value: FC.fmtMoney(ci) },
           { label: 'Effective Annual Yield', value: `${eay.toFixed(2)}%` },
-          { label: 'Extra vs Simple Int.', value: `+${(ci - siCompare).toFixed(2)}` }
+          { label: 'Extra vs Simple Int.', value: `+${FC.fmtMoney(ci - siCompare)}` }
         ],
         formula: `A = ${p} × (1 + ${r.toFixed(4)}/${n})^(${n}×${t.toFixed(3)}) = ${total.toFixed(2)}`,
         extraHtml: yrHtml,
         saveHistory: saveToHistory
-      }, `Total: ${total.toFixed(2)} (CI: ${ci.toFixed(2)})`, 'Compound Interest');
+      }, `Total: ${FC.fmtMoney(total)}`, 'Compound Interest');
     };
     ws.querySelector('#ciCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#ciResetBtn').addEventListener('click', () => renderCompoundInterestTool(ws));
     bindLiveTool(ws, ['#ciP', '#ciR', '#ciT', '#ciUnit', '#ciN'], runCalc);
     runCalc(false);
   }
@@ -1684,7 +1930,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-6"><label class="form-label small fw-semibold">Date of Birth</label><input type="date" class="form-control" id="ageDob" value="1995-05-15"></div>
         <div class="col-md-6"><label class="form-label small fw-semibold">As of Date</label><input type="date" class="form-control" id="ageRef" value="${todayStr}"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="ageCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="ageCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="ageResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1730,6 +1979,7 @@ window.SPT.Calculator = (() => {
       }, `${years}y ${months}m ${days}d`, 'Age Calculator');
     };
     ws.querySelector('#ageCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#ageResetBtn').addEventListener('click', () => renderAgeTool(ws));
     bindLiveTool(ws, ['#ageDob', '#ageRef'], runCalc);
     runCalc(false);
   }
@@ -1744,7 +1994,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-6"><label class="form-label small fw-semibold">Start Date</label><input type="date" class="form-control" id="ddStart" value="${todayStr}"></div>
         <div class="col-md-6"><label class="form-label small fw-semibold">End Date</label><input type="date" class="form-control" id="ddEnd" value="${todayStr}"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="ddCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="ddCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="ddResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1780,6 +2033,7 @@ window.SPT.Calculator = (() => {
       }, `${days} days`, 'Date Difference');
     };
     ws.querySelector('#ddCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#ddResetBtn').addEventListener('click', () => renderDateDiffTool(ws));
     bindLiveTool(ws, ['#ddStart', '#ddEnd'], runCalc);
     runCalc(false);
   }
@@ -1807,7 +2061,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-3"><label class="form-label small fw-semibold">From</label><select class="form-select" id="unitFrom"></select></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">To</label><select class="form-select" id="unitTo"></select></div>
       </div>
-      <button class="btn btn-primary mt-3" id="unitCalcBtn"><i class="bi bi-calculator me-1"></i>Convert &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="unitCalcBtn"><i class="bi bi-calculator me-1"></i>Convert</button>
+        <button class="btn btn-outline-secondary" id="unitResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const catSel = ws.querySelector('#unitCat');
@@ -1860,6 +2117,7 @@ window.SPT.Calculator = (() => {
     };
     catSel.addEventListener('change', () => { populateUnits(); runCalc(false); });
     ws.querySelector('#unitCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#unitResetBtn').addEventListener('click', () => renderUnitTool(ws));
     bindLiveTool(ws, ['#unitVal', '#unitFrom', '#unitTo'], runCalc);
     runCalc(false);
   }
@@ -1877,7 +2135,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-3"><label class="form-label small fw-semibold">To Currency</label><input type="text" class="form-control" id="curTo" value="INR" maxlength="6"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Manual Rate (1 From = ? To)</label><input type="number" step="any" class="form-control" id="curRate" value="84.50"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="curCalcBtn"><i class="bi bi-calculator me-1"></i>Convert &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="curCalcBtn"><i class="bi bi-calculator me-1"></i>Convert</button>
+        <button class="btn btn-outline-secondary" id="curResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1908,20 +2169,25 @@ window.SPT.Calculator = (() => {
       }, `${res.toFixed(2)} ${to}`, 'Currency Converter (Manual)');
     };
     ws.querySelector('#curCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#curResetBtn').addEventListener('click', () => renderCurrencyTool(ws));
     bindLiveTool(ws, ['#curAmt', '#curFrom', '#curTo', '#curRate'], runCalc);
     runCalc(false);
   }
 
   // ---- TIP ----
   function renderTipTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-cup-hot me-2 text-primary"></i>Tip Calculator</h5>
       <p class="small text-muted mb-3">Calculate tip, grand total, and quick comparison across 10%, 15%, 18%, and 20%.</p>
       <div class="row g-3">
-        <div class="col-md-6"><label class="form-label small fw-semibold">Bill Amount</label><input type="number" step="any" class="form-control" id="tipBill" value="85"></div>
+        <div class="col-md-6"><label class="form-label small fw-semibold">Bill Amount</label><input type="number" step="any" class="form-control" id="tipBill" value="850"></div>
         <div class="col-md-6"><label class="form-label small fw-semibold">Tip (%)</label><input type="number" step="any" class="form-control" id="tipPct" value="15"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="tipCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="tipCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="tipResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1930,34 +2196,39 @@ window.SPT.Calculator = (() => {
       if (Number.isNaN(bill) || Number.isNaN(pct) || bill < 0 || pct < 0) return;
       const tip = (bill * pct) / 100;
       const total = bill + tip;
-      const presets = [10, 15, 18, 20].map((r) => `<span class="badge bg-secondary-subtle text-secondary p-2">${r}%: Tip ${(bill * r / 100).toFixed(2)} / Total ${(bill * (1 + r / 100)).toFixed(2)}</span>`).join('');
+      const presets = [10, 15, 18, 20].map((r) => `<span class="badge bg-secondary-subtle text-secondary p-2">${r}%: Tip ${FC.fmtMoney(bill * r / 100)} / Total ${FC.fmtMoney(bill * (1 + r / 100))}</span>`).join('');
       showToolResult(ws, `Tip(${bill}, ${pct}%)`, {
         metrics: [
-          { label: 'Base Bill', value: bill.toFixed(2) },
-          { label: `Tip (${pct}%)`, value: tip.toFixed(2) },
-          { label: 'Total Bill', value: total.toFixed(2), highlight: true }
+          { label: 'Base Bill', value: FC.fmtMoney(bill) },
+          { label: `Tip (${pct}%)`, value: FC.fmtMoney(tip) },
+          { label: 'Total Bill', value: FC.fmtMoney(total), highlight: true }
         ],
         formula: `Tip = ${bill} × ${pct}% = ${tip.toFixed(2)}; Total = ${total.toFixed(2)}`,
         extraHtml: `<div class="d-flex flex-wrap gap-2 mt-2">${presets}</div>`,
         saveHistory: saveToHistory
-      }, `Total: ${total.toFixed(2)} (Tip: ${tip.toFixed(2)})`, 'Tip Calculator');
+      }, `Total: ${FC.fmtMoney(total)}`, 'Tip Calculator');
     };
     ws.querySelector('#tipCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#tipResetBtn').addEventListener('click', () => renderTipTool(ws));
     bindLiveTool(ws, ['#tipBill', '#tipPct'], runCalc);
     runCalc(false);
   }
 
   // ---- SPLIT BILL ----
   function renderSplitBillTool(ws) {
+    const FC = window.SPT.FinanceCharts;
     ws.innerHTML = `
       <h5 class="fw-bold mb-1"><i class="bi bi-people me-2 text-primary"></i>Split Bill Calculator</h5>
       <p class="small text-muted mb-3">Itemized split showing per-person base bill, per-person tip, and per-person total.</p>
       <div class="row g-3">
-        <div class="col-md-4"><label class="form-label small fw-semibold">Total Bill</label><input type="number" step="any" class="form-control" id="sbTotal" value="240"></div>
+        <div class="col-md-4"><label class="form-label small fw-semibold">Total Bill</label><input type="number" step="any" class="form-control" id="sbTotal" value="2400"></div>
         <div class="col-md-4"><label class="form-label small fw-semibold">Tip (%)</label><input type="number" step="any" class="form-control" id="sbTip" value="10"></div>
         <div class="col-md-4"><label class="form-label small fw-semibold">People</label><input type="number" step="1" class="form-control" id="sbPeople" value="4"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="sbCalcBtn"><i class="bi bi-calculator me-1"></i>Split &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="sbCalcBtn"><i class="bi bi-calculator me-1"></i>Split Bill</button>
+        <button class="btn btn-outline-secondary" id="sbResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -1970,16 +2241,17 @@ window.SPT.Calculator = (() => {
       const perPerson = grand / ppl;
       showToolResult(ws, `SplitBill(${bill} + ${tip}% / ${ppl})`, {
         metrics: [
-          { label: 'Per Person Total', value: perPerson.toFixed(2), highlight: true },
-          { label: 'Per Person Base', value: (bill / ppl).toFixed(2) },
-          { label: 'Per Person Tip', value: (tipAmt / ppl).toFixed(2) },
-          { label: 'Grand Total', value: grand.toFixed(2) }
+          { label: 'Per Person Total', value: FC.fmtMoney(perPerson), highlight: true },
+          { label: 'Per Person Base', value: FC.fmtMoney(bill / ppl) },
+          { label: 'Per Person Tip', value: FC.fmtMoney(tipAmt / ppl) },
+          { label: 'Grand Total', value: FC.fmtMoney(grand) }
         ],
         formula: `Grand Total = ${bill} + ${tipAmt.toFixed(2)} = ${grand.toFixed(2)}; Divided by ${ppl} = ${perPerson.toFixed(2)} each`,
         saveHistory: saveToHistory
-      }, `${perPerson.toFixed(2)} / person`, 'Split Bill');
+      }, `${FC.fmtMoney(perPerson)} / person`, 'Split Bill');
     };
     ws.querySelector('#sbCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#sbResetBtn').addEventListener('click', () => renderSplitBillTool(ws));
     bindLiveTool(ws, ['#sbTotal', '#sbTip', '#sbPeople'], runCalc);
     runCalc(false);
   }
@@ -1993,7 +2265,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-6"><label class="form-label small fw-semibold">Weight (kg)</label><input type="number" step="any" class="form-control" id="bmiW" value="70"></div>
         <div class="col-md-6"><label class="form-label small fw-semibold">Height (cm)</label><input type="number" step="any" class="form-control" id="bmiH" value="175"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="bmiCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="bmiCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="bmiResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -2019,6 +2294,7 @@ window.SPT.Calculator = (() => {
       }, `${bmi.toFixed(1)} (${cat})`, 'BMI Calculator');
     };
     ws.querySelector('#bmiCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#bmiResetBtn').addEventListener('click', () => renderBmiTool(ws));
     bindLiveTool(ws, ['#bmiW', '#bmiH'], runCalc);
     runCalc(false);
   }
@@ -2032,7 +2308,10 @@ window.SPT.Calculator = (() => {
         <div class="col-md-6"><label class="form-label small fw-semibold">Start Time</label><input type="time" class="form-control" id="tdStart" value="09:30"></div>
         <div class="col-md-6"><label class="form-label small fw-semibold">End Time</label><input type="time" class="form-control" id="tdEnd" value="17:45"></div>
       </div>
-      <button class="btn btn-primary mt-3" id="tdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate &amp; Save</button>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary" id="tdCalcBtn"><i class="bi bi-calculator me-1"></i>Calculate</button>
+        <button class="btn btn-outline-secondary" id="tdResetBtn"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+      </div>
       <div id="toolResultBox" class="d-none"></div>
     `;
     const runCalc = (saveToHistory = false) => {
@@ -2059,6 +2338,7 @@ window.SPT.Calculator = (() => {
       }, `${hrs}h ${mins}m`, 'Time Duration');
     };
     ws.querySelector('#tdCalcBtn').addEventListener('click', () => runCalc(true));
+    ws.querySelector('#tdResetBtn').addEventListener('click', () => renderTimeDurationTool(ws));
     bindLiveTool(ws, ['#tdStart', '#tdEnd'], runCalc);
     runCalc(false);
   }

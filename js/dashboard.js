@@ -279,7 +279,7 @@ window.SPT.Dashboard = (() => {
     container.innerHTML = `
       <div class="spt-hero-banner mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-3">
-          <img src="./icons/icon-192.png" alt="V-SmartApp" width="46" height="46" class="rounded-3 bg-white p-1 shadow-sm flex-shrink-0">
+          <img src="./icons/vsmart-icon.svg" alt="V-SmartApp" width="46" height="46" class="rounded-3 bg-white p-1 shadow-sm flex-shrink-0">
           <div>
             <h4 class="fw-bold mb-1">V-SmartApp <span class="fs-6 fw-normal opacity-75">by VinnerTECH</span></h4>
             <div class="small opacity-75">Offline Productivity Suite • <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-underline">vinnertech.github.io</a></div>
