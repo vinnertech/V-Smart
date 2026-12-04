@@ -776,7 +776,7 @@ window.SPT.VisitingCard = (() => {
     });
 
     // Export & Share events
-    container.querySelector('#dvcDownloadQrBtn')?.addEventListener('click', () => DigitalCardQR.downloadQrPng(document.getElementById('dvcQrMain')));
+    container.querySelector('#dvcDownloadQrBtn')?.addEventListener('click', () => DigitalCardQR.downloadQrPng(document.getElementById('dvcQrMain'), activeCard, 240));
     container.querySelector('#dvcDownloadPngBtn')?.addEventListener('click', () => {
       const cat = categoriesCache.find((c) => c.id === activeCard.businessCategory);
       const qrDataUrl = activeCard.qrEnabled !== false ? DigitalCardQR.getDataUrl(document.getElementById('dvcQrMain'), activeCard, Number(activeCard.qrSize || 86)) : '';
