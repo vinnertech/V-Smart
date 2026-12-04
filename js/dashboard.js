@@ -18,6 +18,7 @@ window.SPT.Dashboard = (() => {
     { id: 'fav-notes', label: 'Favorite Notes', visible: true, col: 'col-12 col-md-6' },
     { id: 'fav-links', label: 'Favorite Links', visible: true, col: 'col-12 col-md-6' },
     { id: 'quick-email', label: 'Quick Email Composer', visible: true, col: 'col-12 col-lg-6' },
+    { id: 'upcoming-events', label: 'Upcoming Events & Reminders', visible: true, col: 'col-12 col-lg-6' },
     { id: 'backup-widget', label: 'Backup & Restore', visible: true, col: 'col-12 col-lg-6' },
     { id: 'recently-used', label: 'Recently Used Items', visible: true, col: 'col-12 col-md-6' },
     { id: 'recently-modified', label: 'Recently Modified Content', visible: true, col: 'col-12 col-md-6' }
@@ -165,6 +166,29 @@ window.SPT.Dashboard = (() => {
             </div>
           </div>
         `;
+
+      case 'upcoming-events': {
+        const today = new Date().toISOString().slice(0, 10);
+        const upcoming = (window.SPT.Calendar?.getEvents() || []).filter((e) => !e.completed && e.date >= today).slice(0, 4);
+        return `
+          <div class="spt-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold mb-0"><i class="bi bi-calendar-event me-1 text-primary"></i>Upcoming Events &amp; Reminders</h6>
+              <button class="btn btn-sm btn-link p-0 text-decoration-none" data-nav="calendar">Open Calendar</button>
+            </div>
+            ${upcoming.length === 0 ? '<div class="small text-muted">No upcoming events scheduled.</div>' : `
+              <div class="d-flex flex-column gap-1">
+                ${upcoming.map((e) => `
+                  <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
+                    <span class="text-truncate fw-semibold me-2">${Utils.escapeHtml(e.title)}</span>
+                    <span class="text-muted flex-shrink-0">${Utils.escapeHtml(e.date)} ${Utils.escapeHtml(e.startTime || '')}</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      }
 
       case 'backup-widget':
         return `

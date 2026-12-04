@@ -175,6 +175,12 @@ window.SPT.App = (() => {
         window.SPT.Notes.createNewNote();
       } else if (viewParam === 'links' && actionParam === 'new') {
         window.SPT.Links.openNewLinkForm();
+      } else if (viewParam === 'calendar') {
+        const evtId = params.get('event');
+        const notifAct = params.get('notifAction');
+        if (evtId && notifAct && window.SPT.Calendar) {
+          window.SPT.Calendar.handleNotificationAction(notifAct, evtId, 'reminder');
+        }
       }
       window.history.replaceState({}, document.title, window.location.pathname);
     } else {

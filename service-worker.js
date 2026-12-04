@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'spt-v1.5.0';
+const CACHE_VERSION = 'spt-v1.6.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -166,6 +166,60 @@ self.addEventListener('fetch', (event) => {
         .catch(() => null);
 
       return cached || (await fetchPromise) || new Response('', { status: 504, statusText: 'Offline' });
+    })()
+  );
+});
+
+// ==================== PUSH & NOTIFICATION HANDLERS ====================
+self.addEventListener('push', (event) => {
+  let payload = { title: 'VinnerTECH Reminder', body: 'You have a scheduled event or alarm.', eventId: '' };
+  if (event.data) {
+    try {
+      payload = { ...payload, ...event.data.json() };
+    } catch (_) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: payload.eventId ? `vtech-${payload.eventId}` : 'vtech-push',
+      requireInteraction: true,
+      data: { eventId: payload.eventId || '', url: `./index.html?view=calendar${payload.eventId ? '&event=' + encodeURIComponent(payload.eventId) : ''}` },
+      actions: [
+        { action: 'open', title: 'Open' },
+        { action: 'snooze', title: 'Snooze 5m' },
+        { action: 'complete', title: 'Mark Completed' }
+      ]
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const notif = event.notification;
+  const action = event.action || 'open';
+  const data = notif.data || {};
+  notif.close();
+
+  const targetUrl = data.url || './index.html?view=calendar';
+  const actionParam = action && action !== 'open' ? `&notifAction=${encodeURIComponent(action)}` : '';
+  const finalUrl = `${targetUrl}${actionParam}`;
+
+  event.waitUntil(
+    (async () => {
+      const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of allClients) {
+        if ('focus' in client) {
+          await client.focus();
+          client.postMessage({ type: 'NOTIFICATION_ACTION', action, eventId: data.eventId || '', kind: data.kind || 'event' });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        await self.clients.openWindow(finalUrl);
+      }
     })()
   );
 });
