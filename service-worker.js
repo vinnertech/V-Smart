@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v3.0.5';
+const CACHE_VERSION = 'vsmart-v3.1.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -8,6 +8,7 @@ const APP_SHELL_ASSETS = [
   './manifest.json',
   './css/app.css',
   './css/digital-card.css',
+  './css/website-builder.css',
   './js/utils.js',
   './js/db.js',
   './js/calc-engine.js',
@@ -42,6 +43,9 @@ const APP_SHELL_ASSETS = [
   './js/studio-core.js',
   './js/converter-studio.js',
   './js/office-studio.js',
+  './js/wb/wb-library.js',
+  './js/wb/wb-codegen.js',
+  './js/wb/wb-builder.js',
   './vendor/pdf-lib.min.js',
   './vendor/jszip.min.js',
   './vendor/mammoth.browser.min.js',

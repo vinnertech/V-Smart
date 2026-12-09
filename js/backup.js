@@ -52,7 +52,10 @@ window.SPT.Backup = (() => {
     erpAuditLogs: 'ERP Audit Logs',
     workspaceFolders: 'Office & Code Folders',
     workspaceFiles: 'Office & Code Files',
-    converterPrefs: 'Converter Studio Preferences'
+    converterPrefs: 'Converter Studio Preferences',
+    websiteProjects: 'Website Builder Projects',
+    websiteAssets: 'Website Builder Assets',
+    websiteTemplates: 'Website Custom Templates'
   };
 
   async function exportFullJson() {

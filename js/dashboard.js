@@ -43,6 +43,7 @@ window.SPT.Dashboard = (() => {
     { id: 'cal', cat: 'productivity', label: 'Calendar & Alarm', icon: 'bi-calendar-event', tone: 'spt-tile-blue', nav: 'calendar' },
     { id: 'conv', cat: 'productivity', label: 'Converter Studio', icon: 'bi-arrow-left-right', tone: 'spt-tile-cyan', nav: 'converter-studio' },
     { id: 'office', cat: 'productivity', label: 'Office & Code', icon: 'bi-folder2-open', tone: 'spt-tile-purple', nav: 'office-studio' },
+    { id: 'webbuilder', cat: 'business', label: 'Website Builder', icon: 'bi-window-plus', tone: 'spt-tile-blue', nav: 'website-builder' },
     { id: 'aarti', cat: 'devotional', label: 'Aarti Sangrah', emoji: '🙏', tone: 'spt-tile-saffron', nav: 'aarti' },
     { id: 'bkp', cat: 'productivity', label: 'Create Backup', icon: 'bi-cloud-arrow-down', tone: 'spt-tile-cyan', action: 'backup' },
     { id: 'hist', cat: 'productivity', label: 'View History', icon: 'bi-clock-history', tone: 'spt-tile-gray', nav: 'calc-history' }

@@ -1,0 +1,184 @@
+/* V-SmartApp by VinnerTECH - Visual Website Builder Styles */
+.wb-studio-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.wb-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 12px;
+  padding: 0.55rem 0.75rem;
+}
+
+.wb-workspace {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 310px;
+  gap: 0.75rem;
+  min-height: calc(100vh - 200px);
+  align-items: start;
+}
+
+.wb-panel {
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 185px);
+}
+
+.wb-panel-body {
+  padding: 0.75rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.wb-canvas-shell {
+  background: #e2e8f0;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 12px;
+  padding: 0.85rem;
+  min-height: calc(100vh - 185px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+[data-bs-theme="dark"] .wb-canvas-shell {
+  background: #0f172a;
+}
+
+.wb-canvas-frame {
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+  transition: width 0.2s ease, transform 0.2s ease;
+  transform-origin: top center;
+}
+
+.wb-canvas-sec {
+  position: relative;
+  outline: 2px solid transparent;
+  transition: outline-color 0.15s ease;
+}
+
+.wb-canvas-sec:hover {
+  outline: 2px dashed rgba(37, 99, 235, 0.55);
+}
+
+.wb-sec-selected {
+  outline: 2px solid #2563eb !important;
+}
+
+.wb-sec-toolbar {
+  display: none;
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 30;
+  background: #0f172a;
+  color: #fff;
+  border-radius: 8px;
+  padding: 3px 6px;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.75rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.wb-canvas-sec:hover .wb-sec-toolbar,
+.wb-sec-selected .wb-sec-toolbar {
+  display: inline-flex;
+}
+
+.wb-sec-actions button {
+  background: transparent;
+  border: 0;
+  color: #e2e8f0;
+  padding: 2px 5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.wb-sec-actions button:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.wb-sec-drop-over {
+  border-top: 4px solid #2563eb !important;
+}
+
+[data-wb-edit]:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.wb-comp-card {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+  cursor: grab;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.wb-comp-card:hover {
+  border-color: var(--bs-primary);
+  background: var(--bs-tertiary-bg);
+}
+
+.wb-project-thumb {
+  height: 110px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #fff;
+  text-align: center;
+  padding: 0.75rem;
+}
+
+.wb-mob-panel-tabs {
+  display: none;
+}
+
+@media (max-width: 1199px) {
+  .wb-workspace {
+    grid-template-columns: 245px minmax(0, 1fr) 270px;
+  }
+}
+
+@media (max-width: 991px) {
+  .wb-mob-panel-tabs {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .wb-workspace {
+    grid-template-columns: 1fr;
+  }
+  .wb-panel,
+  .wb-canvas-shell {
+    max-height: none;
+    min-height: 420px;
+  }
+  .wb-workspace[data-mob-tab="left"] .wb-center-col,
+  .wb-workspace[data-mob-tab="left"] .wb-right-col,
+  .wb-workspace[data-mob-tab="canvas"] .wb-left-col,
+  .wb-workspace[data-mob-tab="canvas"] .wb-right-col,
+  .wb-workspace[data-mob-tab="right"] .wb-left-col,
+  .wb-workspace[data-mob-tab="right"] .wb-center-col {
+    display: none;
+  }
+}

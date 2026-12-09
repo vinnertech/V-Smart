@@ -2840,10 +2840,54 @@ window.SPT.OfficeCodeStudio = (() => {
     return { imported };
   }
 
+  async function openWebsiteInCodeIDE(filesObj, projectName = 'Generated Website') {
+    if (!filesObj || typeof filesObj !== 'object' || !Object.keys(filesObj).length) {
+      throw new Error('No generated website files to open.');
+    }
+    await reload();
+    const baseName = String(projectName || 'Generated Website').trim();
+    const existingNames = new Set(filesCache.map((f) => f.name));
+    let finalName = `${baseName} (Code)`;
+    let n = 2;
+    while (existingNames.has(finalName)) {
+      finalName = `${baseName} (Code ${n++})`;
+    }
+    const cleanFiles = {};
+    for (const [k, v] of Object.entries(filesObj)) {
+      const cleanKey = StudioCore.sanitizeEntryName(k);
+      if (cleanKey && typeof v === 'string') cleanFiles[cleanKey] = v;
+    }
+    const proj = { files: cleanFiles };
+    const serialized = JSON.stringify(proj);
+    const rec = {
+      id: Utils.generateId('wsf'),
+      folderId: 'root',
+      name: finalName,
+      type: 'project',
+      content: serialized,
+      size: new Blob([serialized]).size,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    await DB.put(DB.STORES.WORKSPACE_FILES, rec);
+    filesCache.unshift(rec);
+    activeFileId = rec.id;
+    const keys = Object.keys(cleanFiles);
+    ideActivePath = cleanFiles['index.html'] !== undefined ? 'index.html' : keys[0];
+    ideOpenTabs = ['index.html', 'css/style.css', 'js/script.js'].filter((p) => cleanFiles[p] !== undefined);
+    if (!ideOpenTabs.length && ideActivePath) ideOpenTabs = [ideActivePath];
+    ideBottomTab = 'preview';
+    ideBottomOpen = true;
+    await window.SPT.App.navigate('office-studio');
+    Utils.showToast(`Opened "${finalName}" in Code Editor`, 'success');
+    return rec;
+  }
+
   return {
     init,
     reload,
     renderView,
+    openWebsiteInCodeIDE,
     getFiles: () => filesCache,
     getFolders: () => foldersCache,
     evaluateFormula,

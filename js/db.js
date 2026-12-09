@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 9;
+  const DB_VERSION = 10;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -53,7 +53,10 @@ window.SPT.DB = (() => {
     ERP_AUDIT_LOGS: 'erpAuditLogs',
     WORKSPACE_FOLDERS: 'workspaceFolders',
     WORKSPACE_FILES: 'workspaceFiles',
-    CONVERTER_PREFS: 'converterPrefs'
+    CONVERTER_PREFS: 'converterPrefs',
+    WEBSITE_PROJECTS: 'websiteProjects',
+    WEBSITE_ASSETS: 'websiteAssets',
+    WEBSITE_TEMPLATES: 'websiteTemplates'
   };
 
   let dbInstance = null;
@@ -302,6 +305,20 @@ window.SPT.DB = (() => {
           { name: 'timestamp', keyPath: 'timestamp' },
           { name: 'entityType', keyPath: 'entityType' },
           { name: 'entityId', keyPath: 'entityId' }
+        ]);
+
+        // No-Code Visual Website Builder Stores (v10)
+        ensureStore(STORES.WEBSITE_PROJECTS, 'id', [
+          { name: 'updatedAt', keyPath: 'updatedAt' },
+          { name: 'category', keyPath: 'category' },
+          { name: 'status', keyPath: 'status' }
+        ]);
+        ensureStore(STORES.WEBSITE_ASSETS, 'id', [
+          { name: 'projectId', keyPath: 'projectId' },
+          { name: 'type', keyPath: 'type' }
+        ]);
+        ensureStore(STORES.WEBSITE_TEMPLATES, 'id', [
+          { name: 'category', keyPath: 'category' }
         ]);
       };
 
