@@ -1220,3 +1220,131 @@ body.is-offline .spt-offline-bar {
   border: none;
   box-shadow: 0 8px 24px rgba(79, 70, 229, 0.22);
 }
+
+/* ==================== OFFICE & CODE STUDIO ENHANCEMENTS ==================== */
+.spt-sticky-bar {
+  position: sticky;
+  top: 56px;
+  z-index: 30;
+  background: var(--spt-card-bg);
+  border: 1px solid var(--spt-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.spt-doc-toolbar-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px 8px;
+  scrollbar-width: thin;
+}
+
+.spt-doc-toolbar-scroll .btn {
+  flex-shrink: 0;
+}
+
+.spt-doc-page-canvas {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.1);
+  margin: 0 auto;
+  min-height: 760px;
+  transition: max-width 0.2s ease;
+}
+
+[data-bs-theme="dark"] .spt-doc-page-canvas {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
+.spt-page-break {
+  border: 0;
+  border-top: 2px dashed #6366f1;
+  margin: 24px 0;
+  position: relative;
+}
+
+/* VS Code-Like IDE Shell */
+.spt-vscode-shell {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--spt-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1e1e1e;
+  color: #d4d4d4;
+}
+
+.spt-vscode-main {
+  display: flex;
+  min-height: 460px;
+}
+
+.spt-vscode-activity {
+  width: 44px;
+  background: #333333;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.spt-vscode-act-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.spt-vscode-act-btn.active,
+.spt-vscode-act-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.spt-vscode-sidebar {
+  width: 210px;
+  background: #252526;
+  border-right: 1px solid #3c3c3c;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow-y: auto;
+  max-height: 500px;
+}
+
+.spt-vscode-statusbar {
+  background: #007acc;
+  color: #ffffff;
+  font-size: 0.74rem;
+  padding: 3px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.spt-vscode-cm-wrap .CodeMirror {
+  height: 380px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (max-width: 767.98px) {
+  .spt-vscode-sidebar {
+    width: 170px;
+  }
+}

@@ -587,40 +587,62 @@ window.SPT.ConverterStudio = (() => {
     });
   }
 
-  // ---------- 6. PDF TEXT & METADATA ----------
+  // ---------- 6. PDF TO WORD / EXCEL / TEXT & METADATA ----------
   function mountPdfInfo(host) {
     host.innerHTML = `
       <div class="spt-card p-3">
         <input type="file" class="form-control form-control-sm mb-3" id="piFile" accept=".pdf,application/pdf">
         <div id="piMeta" class="small text-muted mb-2"></div>
         <textarea class="form-control form-control-sm" id="piText" rows="10" placeholder="Extracted selectable PDF text will appear here (scanned image PDFs require OCR)..."></textarea>
-        <div class="d-flex gap-2 mt-2">
+        <div class="d-flex flex-wrap gap-2 mt-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="piCopyBtn">Copy Text</button>
-          <button type="button" class="btn btn-sm btn-outline-primary" id="piDlTxtBtn">Download .txt</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="piDlTxtBtn">Download .TXT</button>
+          <button type="button" class="btn btn-sm btn-primary" id="piToDocxBtn">Convert to Word (.DOCX)</button>
+          <button type="button" class="btn btn-sm btn-success" id="piToXlsxBtn">Convert to Excel (.XLSX)</button>
         </div>
+        <div class="small text-muted mt-2">Note: PDF-to-Word &amp; PDF-to-Excel extract selectable text per page; scanned image PDFs require OCR.</div>
       </div>
     `;
+    let pageTexts = [];
     host.querySelector('#piFile')?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
       const meta = host.querySelector('#piMeta');
       const txtEl = host.querySelector('#piText');
+      pageTexts = [];
       try {
         const pdfjsLib = await StudioCore.loadPdfJs();
         const pdf = await pdfjsLib.getDocument({ data: await readFileAsArrayBuffer(f) }).promise;
         const info = await pdf.getMetadata().catch(() => ({}));
-        meta.innerHTML = `<strong>Pages:</strong> ${pdf.numPages} • <strong>Size:</strong> ${Utils.formatBytes(f.size)} • <strong>Title:</strong> ${Utils.escapeHtml(info?.info?.Title || '—')} • <strong>Author:</strong> ${Utils.escapeHtml(info?.info?.Author || '—')}`;
+        meta.innerHTML = `<strong>Pages:</strong> ${pdf.numPages} • <strong>Size:</strong> ${Utils.formatBytes(f.size)} • <strong>Title:</strong> ${Utils.escapeHtml(info?.info?.Title || '—')}`;
         let full = '';
         for (let p = 1; p <= pdf.numPages; p++) {
           const page = await pdf.getPage(p);
           const content = await page.getTextContent();
-          full += `--- Page ${p} ---\n` + content.items.map((i) => i.str).join(' ') + '\n\n';
+          const pt = content.items.map((i) => i.str).join(' ');
+          pageTexts.push({ page: p, text: pt });
+          full += `--- Page ${p} ---\n${pt}\n\n`;
         }
         txtEl.value = full.trim() || '(No selectable text found — this may be a scanned/image PDF.)';
       } catch (err) { Utils.showToast(err.message, 'danger'); }
     });
     host.querySelector('#piCopyBtn')?.addEventListener('click', () => Utils.copyToClipboard(host.querySelector('#piText').value, 'Text copied'));
     host.querySelector('#piDlTxtBtn')?.addEventListener('click', () => Utils.downloadFile('pdf-extracted.txt', host.querySelector('#piText').value, 'text/plain;charset=utf-8'));
+    host.querySelector('#piToDocxBtn')?.addEventListener('click', async () => {
+      const txt = host.querySelector('#piText').value.trim();
+      if (!txt) return Utils.showToast('Extract PDF text first', 'warning');
+      const html = (pageTexts.length ? pageTexts.map((p) => `<h3>Page ${p.page}</h3><p>${Utils.escapeHtml(p.text)}</p>`).join('') : `<p>${Utils.escapeHtml(txt)}</p>`);
+      Utils.downloadFile('pdf-to-word.docx', await StudioCore.buildDocxBlobFromHtml(html));
+    });
+    host.querySelector('#piToXlsxBtn')?.addEventListener('click', async () => {
+      const txt = host.querySelector('#piText').value.trim();
+      if (!txt) return Utils.showToast('Extract PDF text first', 'warning');
+      const XLSX = await StudioCore.loadXLSX();
+      const wb = XLSX.utils.book_new();
+      const rows = [['Page', 'Extracted Text'], ...(pageTexts.length ? pageTexts.map((p) => [p.page, p.text]) : [[1, txt]])];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'PDF_Data');
+      XLSX.writeFile(wb, 'pdf-to-excel.xlsx');
+    });
   }
 
   // ---------- 7. IMAGE FORMAT CONVERTER ----------
@@ -804,8 +826,9 @@ window.SPT.ConverterStudio = (() => {
           <div class="col-12 col-md-5"><label class="form-label small fw-semibold mb-1">Import .docx, .html, .md, or .txt</label><input type="file" class="form-control form-control-sm" id="dcFile" accept=".docx,.html,.htm,.md,.txt"></div>
           <div class="col-12 col-md-7 d-flex flex-wrap gap-1">
             <button type="button" class="btn btn-sm btn-primary" id="dcToDocxBtn">Export .DOCX</button>
-            <button type="button" class="btn btn-sm btn-outline-danger" id="dcToPdfBtn">Export .PDF</button>
+            <button type="button" class="btn btn-sm btn-danger" id="dcToPdfBtn">Export Multi-Page .PDF</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="dcToHtmlBtn">Export .HTML</button>
+            <button type="button" class="btn btn-sm btn-outline-success" id="dcSaveWsBtn"><i class="bi bi-folder-plus me-1"></i>Save to My Files</button>
           </div>
         </div>
         <textarea class="form-control form-control-sm mb-2" id="dcInput" rows="8" placeholder="Paste Markdown, HTML, or Plain Text, or import a .docx file above..."></textarea>
@@ -840,18 +863,31 @@ window.SPT.ConverterStudio = (() => {
       Utils.downloadFile('converted-document.html', html, 'text/html;charset=utf-8');
     });
     host.querySelector('#dcToPdfBtn')?.addEventListener('click', async () => {
-      const PDFLib = await StudioCore.loadPdfLib();
-      const doc = await PDFLib.PDFDocument.create();
-      const text = Utils.stripHtml(await getHtmlContent()) || host.querySelector('#dcInput').value;
-      const page = doc.addPage([595.28, 841.89]);
-      const lines = text.split(/\r?\n/);
-      let y = 800;
-      for (const ln of lines) {
-        if (y < 40) break;
-        page.drawText(ln.slice(0, 90), { x: 40, y, size: 11 });
-        y -= 16;
-      }
-      Utils.downloadFile('converted-document.pdf', new Blob([await doc.save()], { type: 'application/pdf' }), 'application/pdf');
+      const res = await StudioCore.PdfEngine.exportDocumentPdf({
+        html: await getHtmlContent(),
+        title: 'Converted Document',
+        pageSize: 'a4',
+        orientation: 'portrait',
+        showPageNumbers: true
+      });
+      Utils.downloadFile('converted-document.pdf', res.blob, 'application/pdf');
+      Utils.showToast(`Exported ${res.pageCount}-page PDF!`, 'success');
+    });
+    host.querySelector('#dcSaveWsBtn')?.addEventListener('click', async () => {
+      const html = await getHtmlContent();
+      const rec = {
+        id: Utils.generateId('wsf'),
+        folderId: 'root',
+        name: `Converted-${Date.now().toString().slice(-4)}.docx`,
+        type: 'docx',
+        content: html,
+        size: new Blob([html]).size,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await DB.put(DB.STORES.WORKSPACE_FILES, rec);
+      if (window.SPT.OfficeCodeStudio) await window.SPT.OfficeCodeStudio.reload();
+      Utils.showToast('Saved to My Files workspace!', 'success');
     });
   }
 
@@ -866,6 +902,7 @@ window.SPT.ConverterStudio = (() => {
             <button type="button" class="btn btn-sm btn-success flex-fill" id="dtcXlsxBtn">→ XLSX</button>
             <button type="button" class="btn btn-sm btn-primary flex-fill" id="dtcCsvBtn">→ CSV</button>
             <button type="button" class="btn btn-sm btn-secondary flex-fill" id="dtcJsonBtn">→ JSON</button>
+            <button type="button" class="btn btn-sm btn-danger flex-fill" id="dtcPdfBtn">→ PDF</button>
           </div>
         </div>
         <textarea class="form-control form-control-sm" id="dtcData" rows="8" placeholder="Preview or paste CSV / JSON array..."></textarea>
@@ -921,6 +958,14 @@ window.SPT.ConverterStudio = (() => {
       const wb = await getActiveWorkbook();
       const name = host.querySelector('#dtcSheet').value || wb.SheetNames[0];
       Utils.downloadFile('converted-data.json', JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '' }), null, 2), 'application/json;charset=utf-8');
+    });
+    host.querySelector('#dtcPdfBtn')?.addEventListener('click', async () => {
+      const XLSX = await StudioCore.loadXLSX();
+      const wb = await getActiveWorkbook();
+      const sheets = wb.SheetNames.map((n) => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }) }));
+      const res = await StudioCore.PdfEngine.exportTablePdf({ sheets, pageSize: 'a4', orientation: 'landscape', repeatHeader: true, title: 'Data Export' });
+      Utils.downloadFile('converted-data.pdf', res.blob, 'application/pdf');
+      Utils.showToast(`Exported ${res.pageCount}-page PDF!`, 'success');
     });
   }
 

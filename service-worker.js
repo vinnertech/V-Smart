@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.8.0';
+const CACHE_VERSION = 'vsmart-v2.9.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -48,6 +48,22 @@ const APP_SHELL_ASSETS = [
   './vendor/xlsx.full.min.js',
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
+  './vendor/codemirror/codemirror.min.css',
+  './vendor/codemirror/dracula.min.css',
+  './vendor/codemirror/foldgutter.min.css',
+  './vendor/codemirror/codemirror.min.js',
+  './vendor/codemirror/xml.min.js',
+  './vendor/codemirror/javascript.min.js',
+  './vendor/codemirror/css.min.js',
+  './vendor/codemirror/htmlmixed.min.js',
+  './vendor/codemirror/markdown.min.js',
+  './vendor/codemirror/sql.min.js',
+  './vendor/codemirror/clike.min.js',
+  './vendor/codemirror/php.min.js',
+  './vendor/codemirror/closebrackets.min.js',
+  './vendor/codemirror/matchbrackets.min.js',
+  './vendor/codemirror/foldcode.min.js',
+  './vendor/codemirror/foldgutter.min.js',
   './js/dashboard.js',
   './js/backup.js',
   './js/pwa.js',

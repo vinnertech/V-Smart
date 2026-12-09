@@ -377,6 +377,354 @@ window.SPT.StudioCore = (() => {
     return (val * fFactor) / tFactor;
   }
 
+  const loadedCss = new Set();
+  function loadCssOnce(href) {
+    if (loadedCss.has(href)) return;
+    loadedCss.add(href);
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+
+  let cmPromise = null;
+  async function loadCodeMirror() {
+    if (typeof window.CodeMirror !== 'undefined') return window.CodeMirror;
+    if (cmPromise) return cmPromise;
+    cmPromise = (async () => {
+      loadCssOnce('./vendor/codemirror/codemirror.min.css');
+      loadCssOnce('./vendor/codemirror/dracula.min.css');
+      loadCssOnce('./vendor/codemirror/foldgutter.min.css');
+      await Utils.loadScriptOnce('./vendor/codemirror/codemirror.min.js');
+      await Promise.all([
+        Utils.loadScriptOnce('./vendor/codemirror/xml.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/javascript.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/css.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/htmlmixed.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/markdown.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/sql.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/clike.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/php.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/closebrackets.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/matchbrackets.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/foldcode.min.js'),
+        Utils.loadScriptOnce('./vendor/codemirror/foldgutter.min.js')
+      ]);
+      if (typeof window.CodeMirror === 'undefined') throw new Error('CodeMirror failed to initialize.');
+      return window.CodeMirror;
+    })();
+    return cmPromise;
+  }
+
+  // ==================== SHARED MULTI-PAGE PDF ENGINE ====================
+  const PAGE_SIZES = {
+    a4: [595.28, 841.89],
+    a5: [419.53, 595.28],
+    letter: [612, 792]
+  };
+
+  function toWinAnsiSafe(str) {
+    // PDFLib StandardFonts support WinAnsi; replace unsupported chars cleanly so encodeText never crashes
+    return String(str ?? '')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u2022/g, '*')
+      .replace(/\u20B9/g, 'Rs.')
+      .replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  }
+
+  function wrapLine(text, font, size, maxWidth) {
+    const words = toWinAnsiSafe(text).split(/\s+/).filter(Boolean);
+    if (!words.length) return [''];
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (font.widthOfTextAtSize(test, size) <= maxWidth) {
+        cur = test;
+      } else {
+        if (cur) lines.push(cur);
+        // Break oversized single word if needed
+        if (font.widthOfTextAtSize(w, size) > maxWidth) {
+          let chunk = '';
+          for (const ch of w) {
+            if (font.widthOfTextAtSize(chunk + ch, size) > maxWidth) {
+              if (chunk) lines.push(chunk);
+              chunk = ch;
+            } else chunk += ch;
+          }
+          cur = chunk;
+        } else {
+          cur = w;
+        }
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  async function exportDocumentPdf({
+    html = '',
+    title = 'Document',
+    pageSize = 'a4',
+    orientation = 'portrait',
+    marginPt = 42,
+    headerText = '',
+    footerText = '',
+    showPageNumbers = true
+  } = {}) {
+    const PDFLib = await loadPdfLib();
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+
+    const base = PAGE_SIZES[pageSize] || PAGE_SIZES.a4;
+    const pageW = orientation === 'landscape' ? base[1] : base[0];
+    const pageH = orientation === 'landscape' ? base[0] : base[1];
+    const m = Math.max(20, Number(marginPt) || 42);
+    const usableW = pageW - m * 2;
+    const topStart = pageH - m - (headerText ? 16 : 0);
+    const bottomLimit = m + (footerText || showPageNumbers ? 18 : 0);
+
+    let page = pdfDoc.addPage([pageW, pageH]);
+    let y = topStart;
+
+    const newPage = () => {
+      page = pdfDoc.addPage([pageW, pageH]);
+      y = topStart;
+    };
+
+    const ensureSpace = (neededH) => {
+      if (y - neededH < bottomLimit) newPage();
+    };
+
+    const parsed = new DOMParser().parseFromString(`<body>${html || ''}</body>`, 'text/html');
+
+    const drawTextBlock = (text, size, bold = false, extraGap = 5) => {
+      const f = bold ? fontBold : fontReg;
+      const lineH = size * 1.38;
+      const wrapped = wrapLine(text, f, size, usableW);
+      for (const ln of wrapped) {
+        ensureSpace(lineH);
+        page.drawText(ln, { x: m, y: y - size, size, font: f, color: PDFLib.rgb(0.1, 0.1, 0.12) });
+        y -= lineH;
+      }
+      y -= extraGap;
+    };
+
+    const drawTable = (tableEl) => {
+      const rows = Array.from(tableEl.querySelectorAll('tr'));
+      if (!rows.length) return;
+      const colCount = Math.max(1, ...rows.map((r) => r.querySelectorAll('th,td').length));
+      const colW = usableW / colCount;
+      for (const tr of rows) {
+        const cells = Array.from(tr.querySelectorAll('th,td'));
+        const isHdr = cells.some((c) => c.tagName === 'TH');
+        const cellLines = cells.map((c) => wrapLine(c.textContent || '', isHdr ? fontBold : fontReg, 9.5, colW - 8));
+        const maxLines = Math.max(1, ...cellLines.map((l) => l.length));
+        const rowH = maxLines * 13 + 8;
+        ensureSpace(rowH);
+        cells.forEach((_, idx) => {
+          const cx = m + idx * colW;
+          page.drawRectangle({
+            x: cx,
+            y: y - rowH,
+            width: colW,
+            height: rowH,
+            borderColor: PDFLib.rgb(0.75, 0.78, 0.82),
+            borderWidth: 0.7,
+            color: isHdr ? PDFLib.rgb(0.94, 0.96, 0.98) : undefined
+          });
+          let cy = y - 12;
+          for (const ln of cellLines[idx]) {
+            page.drawText(ln, { x: cx + 4, y: cy, size: 9.5, font: isHdr ? fontBold : fontReg });
+            cy -= 13;
+          }
+        });
+        y -= rowH;
+      }
+      y -= 8;
+    };
+
+    const drawImage = async (imgEl) => {
+      const src = imgEl.getAttribute('src') || '';
+      if (!src.startsWith('data:image/')) return;
+      try {
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 300;
+        c.height = img.naturalHeight || 200;
+        c.getContext('2d').drawImage(img, 0, 0);
+        const blob = await new Promise((res) => c.toBlob(res, 'image/png', 1));
+        const embedded = await pdfDoc.embedPng(await blob.arrayBuffer());
+        const scale = Math.min(1, usableW / embedded.width, 260 / embedded.height);
+        const w = embedded.width * scale;
+        const h = embedded.height * scale;
+        ensureSpace(h + 8);
+        page.drawImage(embedded, { x: m, y: y - h, width: w, height: h });
+        y -= (h + 10);
+      } catch (_) {}
+    };
+
+    const walk = async (root) => {
+      for (const node of root.childNodes) {
+        if (node.nodeType === 3) {
+          const t = (node.nodeValue || '').trim();
+          if (t) drawTextBlock(t, 11, false, 4);
+          continue;
+        }
+        if (node.nodeType !== 1) continue;
+        const tag = node.tagName.toUpperCase();
+        if (node.classList?.contains('spt-page-break') || (tag === 'HR' && node.classList?.contains('page-break'))) {
+          newPage();
+        } else if (tag === 'HR') {
+          ensureSpace(12);
+          page.drawLine({ start: { x: m, y: y - 4 }, end: { x: pageW - m, y: y - 4 }, thickness: 0.7, color: PDFLib.rgb(0.8, 0.8, 0.8) });
+          y -= 12;
+        } else if (tag === 'H1') drawTextBlock(node.textContent || '', 18, true, 7);
+        else if (tag === 'H2') drawTextBlock(node.textContent || '', 15, true, 6);
+        else if (tag === 'H3' || tag === 'H4') drawTextBlock(node.textContent || '', 13, true, 5);
+        else if (tag === 'TABLE') drawTable(node);
+        else if (tag === 'IMG') await drawImage(node);
+        else if (tag === 'UL' || tag === 'OL') {
+          let idx = 1;
+          for (const li of node.querySelectorAll(':scope > li')) {
+            const pfx = tag === 'OL' ? `${idx++}. ` : '* ';
+            drawTextBlock(pfx + (li.textContent || ''), 11, false, 3);
+          }
+        } else if (['P', 'DIV', 'BLOCKQUOTE', 'PRE', 'LI'].includes(tag)) {
+          if (node.querySelector && node.querySelector('img,table,.spt-page-break')) {
+            await walk(node);
+          } else {
+            const t = (node.textContent || '').trim();
+            if (t) drawTextBlock(t, 11, false, 5);
+          }
+        } else {
+          await walk(node);
+        }
+      }
+    };
+
+    await walk(parsed.body);
+
+    const pages = pdfDoc.getPages();
+    const total = pages.length;
+    pages.forEach((pg, i) => {
+      if (headerText) {
+        pg.drawText(toWinAnsiSafe(headerText), { x: m, y: pageH - m + 4, size: 8.5, font: fontReg, color: PDFLib.rgb(0.45, 0.45, 0.48) });
+      }
+      if (footerText) {
+        pg.drawText(toWinAnsiSafe(footerText), { x: m, y: m - 12, size: 8.5, font: fontReg, color: PDFLib.rgb(0.45, 0.45, 0.48) });
+      }
+      if (showPageNumbers) {
+        const label = `Page ${i + 1} of ${total}`;
+        const lw = fontReg.widthOfTextAtSize(label, 8.5);
+        pg.drawText(label, { x: pageW - m - lw, y: m - 12, size: 8.5, font: fontReg, color: PDFLib.rgb(0.45, 0.45, 0.48) });
+      }
+    });
+
+    const bytes = await pdfDoc.save();
+    return { bytes, pageCount: total, blob: new Blob([bytes], { type: 'application/pdf' }) };
+  }
+
+  async function exportTablePdf({
+    sheets = [],
+    pageSize = 'a4',
+    orientation = 'landscape',
+    marginPt = 28,
+    repeatHeader = true,
+    title = ''
+  } = {}) {
+    const PDFLib = await loadPdfLib();
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+
+    const base = PAGE_SIZES[pageSize] || PAGE_SIZES.a4;
+    const pageW = orientation === 'landscape' ? base[1] : base[0];
+    const pageH = orientation === 'landscape' ? base[0] : base[1];
+    const m = Math.max(16, Number(marginPt) || 28);
+    const usableW = pageW - m * 2;
+    const minColW = 68;
+    const maxColsPerSlice = Math.max(1, Math.floor(usableW / minColW));
+    const rowH = 18;
+    const topStart = pageH - m - 20;
+    const bottomLimit = m + 18;
+
+    for (const sheet of sheets) {
+      const rows = sheet.rows || [];
+      if (!rows.length) continue;
+      const totalCols = Math.max(1, ...rows.map((r) => r.length));
+
+      // Split columns horizontally into slices so wide sheets (e.g. 20 cols) never clip!
+      for (let cStart = 0; cStart < totalCols; cStart += maxColsPerSlice) {
+        const cEnd = Math.min(totalCols, cStart + maxColsPerSlice);
+        const sliceCols = cEnd - cStart;
+        const colW = usableW / sliceCols;
+
+        let page = pdfDoc.addPage([pageW, pageH]);
+        let y = topStart;
+
+        const drawHeaderBanner = () => {
+          const hdr = `${title ? `${title} - ` : ''}${sheet.name || 'Sheet'} (Cols ${cStart + 1}-${cEnd})`;
+          page.drawText(toWinAnsiSafe(hdr), { x: m, y: pageH - m + 2, size: 9.5, font: fontBold, color: PDFLib.rgb(0.2, 0.25, 0.35) });
+        };
+
+        const drawRow = (rowArr, isHeaderRow) => {
+          for (let ci = 0; ci < sliceCols; ci++) {
+            const cx = m + ci * colW;
+            const raw = toWinAnsiSafe(rowArr[cStart + ci] ?? '');
+            const f = isHeaderRow ? fontBold : fontReg;
+            let txt = raw;
+            while (txt.length > 1 && f.widthOfTextAtSize(txt, 8.5) > colW - 6) {
+              txt = txt.slice(0, -1);
+            }
+            page.drawRectangle({
+              x: cx,
+              y: y - rowH,
+              width: colW,
+              height: rowH,
+              borderColor: PDFLib.rgb(0.8, 0.82, 0.85),
+              borderWidth: 0.5,
+              color: isHeaderRow ? PDFLib.rgb(0.92, 0.95, 0.98) : undefined
+            });
+            if (txt) page.drawText(txt, { x: cx + 3, y: y - 12.5, size: 8.5, font: f });
+          }
+          y -= rowH;
+        };
+
+        drawHeaderBanner();
+        if (repeatHeader && rows.length > 0) drawRow(rows[0], true);
+
+        const startRowIdx = repeatHeader ? 1 : 0;
+        for (let r = startRowIdx; r < rows.length; r++) {
+          if (y - rowH < bottomLimit) {
+            page = pdfDoc.addPage([pageW, pageH]);
+            y = topStart;
+            drawHeaderBanner();
+            if (repeatHeader && rows.length > 0) drawRow(rows[0], true);
+          }
+          drawRow(rows[r], false);
+        }
+      }
+    }
+
+    const pages = pdfDoc.getPages();
+    if (!pages.length) pdfDoc.addPage([pageW, pageH]);
+    const allPages = pdfDoc.getPages();
+    const total = allPages.length;
+    allPages.forEach((pg, i) => {
+      const label = `Page ${i + 1} of ${total}`;
+      const lw = fontReg.widthOfTextAtSize(label, 8.5);
+      pg.drawText(label, { x: pageW - m - lw, y: m - 12, size: 8.5, font: fontReg, color: PDFLib.rgb(0.45, 0.45, 0.48) });
+    });
+
+    const bytes = await pdfDoc.save();
+    return { bytes, pageCount: total, blob: new Blob([bytes], { type: 'application/pdf' }) };
+  }
+
   return {
     loadPdfLib,
     loadPdfJs,
@@ -384,6 +732,8 @@ window.SPT.StudioCore = (() => {
     loadXLSX,
     loadMammoth,
     loadMarked,
+    loadCodeMirror,
+    PdfEngine: { PAGE_SIZES, exportDocumentPdf, exportTablePdf },
     sanitizeEntryName,
     buildDocxBlobFromHtml,
     numberToWords,
