@@ -725,6 +725,73 @@ window.SPT.StudioCore = (() => {
     return { bytes, pageCount: total, blob: new Blob([bytes], { type: 'application/pdf' }) };
   }
 
+  // ==================== SHARED CLIPBOARD SERVICE (WORD / EXCEL) ====================
+  function parseTabularData({ html = '', text = '' } = {}) {
+    if (html && /<table[\s>]/i.test(html) && typeof DOMParser !== 'undefined') {
+      try {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const table = doc.querySelector('table');
+        if (table) {
+          const rows = Array.from(table.querySelectorAll('tr')).map((tr) =>
+            Array.from(tr.querySelectorAll('th,td')).map((cell) => String(cell.textContent || '').replace(/\s+/g, ' ').trim())
+          ).filter((r) => r.length > 0);
+          if (rows.length > 0) return rows;
+        }
+      } catch (_) {}
+    }
+
+    const raw = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!raw.trim()) return [];
+    const lines = raw.split('\n');
+    // Trim trailing empty newline typical of Excel/Sheets copy
+    if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+
+    if (raw.includes('\t')) {
+      return lines.map((ln) => ln.split('\t').map((c) => c.trim()));
+    }
+    if (lines.length >= 1 && lines.some((ln) => ln.includes(','))) {
+      const csvRows = Utils.parseCsv(lines.join('\n'));
+      if (csvRows.length) return csvRows;
+    }
+    return lines.map((ln) => [ln]);
+  }
+
+  function buildTableClipboardPayload(rows2d) {
+    const tsv = rows2d.map((r) => r.map((c) => String(c ?? '').replace(/\t|\r|\n/g, ' ')).join('\t')).join('\n');
+    const html = `<table class="table table-bordered table-sm my-2" style="border-collapse:collapse;width:100%;"><tbody>${rows2d.map((r, ri) =>
+      `<tr>${r.map((c) => `<${ri === 0 ? 'th' : 'td'} style="border:1px solid #cbd5e1;padding:4px 8px;">${Utils.escapeHtml(c)}</${ri === 0 ? 'th' : 'td'}>`).join('')}</tr>`
+    ).join('')}</tbody></table>`;
+    return { text: tsv, html };
+  }
+
+  function sanitizePastedHtmlForWord(html) {
+    if (!html || typeof DOMParser === 'undefined') return Utils.escapeHtml(html || '');
+    const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+    const ALLOWED = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SUB', 'SUP', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'IMG', 'SPAN', 'DIV', 'HR', 'BLOCKQUOTE']);
+    const cleanNode = (node) => {
+      if (node.nodeType === 3) return;
+      if (node.nodeType !== 1) { node.remove(); return; }
+      const tag = node.tagName.toUpperCase();
+      if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED'].includes(tag)) { node.remove(); return; }
+      Array.from(node.childNodes).forEach(cleanNode);
+      if (!ALLOWED.has(tag)) {
+        const frag = doc.createDocumentFragment();
+        while (node.firstChild) frag.appendChild(node.firstChild);
+        node.replaceWith(frag);
+        return;
+      }
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (name.startsWith('on')) node.removeAttribute(attr.name);
+        else if (name === 'href' && !/^https?:|^mailto:/i.test(attr.value)) node.removeAttribute(attr.name);
+        else if (name === 'src' && !/^data:image\/|^https?:/i.test(attr.value)) node.removeAttribute(attr.name);
+      }
+      if (tag === 'TABLE') node.className = 'table table-bordered table-sm my-2';
+    };
+    Array.from(doc.body.childNodes).forEach(cleanNode);
+    return doc.body.innerHTML;
+  }
+
   return {
     loadPdfLib,
     loadPdfJs,
@@ -734,6 +801,7 @@ window.SPT.StudioCore = (() => {
     loadMarked,
     loadCodeMirror,
     PdfEngine: { PAGE_SIZES, exportDocumentPdf, exportTablePdf },
+    ClipboardService: { parseTabularData, buildTableClipboardPayload, sanitizePastedHtmlForWord },
     sanitizeEntryName,
     buildDocxBlobFromHtml,
     numberToWords,
