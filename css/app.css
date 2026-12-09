@@ -1728,3 +1728,85 @@ body.is-offline .spt-offline-bar {
     border-bottom: 1px solid #334155;
   }
 }
+
+/* ==================== MICROSOFT 365 ANDROID NATIVE WORD & EXCEL THEME ==================== */
+.spt-ms365-word-hdr {
+  background: #185abd;
+  color: #ffffff;
+}
+
+.spt-ms365-excel-hdr {
+  background: #107c41;
+  color: #ffffff;
+}
+
+.spt-ms365-word-hdr .btn,
+.spt-ms365-excel-hdr .btn {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.spt-ms365-word-hdr .btn:hover,
+.spt-ms365-excel-hdr .btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.spt-ms365-drawer {
+  flex-shrink: 0;
+  background: var(--spt-card-bg);
+  border-top: 1px solid var(--spt-border);
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.14);
+}
+
+.spt-ms365-drawer-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--spt-border);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.spt-ms365-drawer-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--spt-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.spt-ms365-drawer-tabs button.active-word {
+  background: rgba(24, 90, 189, 0.16);
+  color: #185abd;
+}
+
+.spt-ms365-drawer-tabs button.active-excel {
+  background: rgba(16, 124, 65, 0.16);
+  color: #107c41;
+}
+
+.spt-ms365-fx-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 10px;
+  background: var(--spt-card-bg);
+  border-top: 1px solid var(--spt-border);
+}
+
+.spt-ms365-fx-chips button {
+  flex: 0 0 auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 124, 65, 0.35);
+  background: rgba(16, 124, 65, 0.08);
+  color: #107c41;
+}

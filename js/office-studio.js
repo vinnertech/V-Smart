@@ -22,6 +22,9 @@ window.SPT.OfficeCodeStudio = (() => {
   // Word Editor State
   let docMeta = { pageSize: 'a4', orientation: 'portrait', lineHeight: '1.65', headerText: '', footerText: '' };
   let docMobFormatOpen = false;
+  let docMobDrawerOpen = false;
+  let docMobDrawerTab = 'home'; // 'home' | 'insert' | 'layout'
+  let docMobViewMode = 'mobile'; // 'mobile' | 'print'
 
   // Excel Editor State
   let activeSheetIdx = 0;
@@ -31,6 +34,8 @@ window.SPT.OfficeCodeStudio = (() => {
   let shRedoStack = [];
   let shAnchorHeader = null;
   let shMultiSelectMode = false;
+  let shMobDrawerOpen = false;
+  let shMobDrawerTab = 'home'; // 'home' | 'insert' | 'formulas' | 'data' | 'view'
   let internalSheetClipboard = null;
   let shPointerCleanup = null;
 
@@ -695,18 +700,18 @@ window.SPT.OfficeCodeStudio = (() => {
     container.innerHTML = `
       <div class="spt-office-viewport">
         <div class="spt-office-fixed-top no-print">
-          <!-- Compact Android-Docs-Style Top File Bar -->
-          <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom">
+          <!-- Microsoft 365 Word Android Top File Bar -->
+          <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom spt-ms365-word-hdr">
             <div class="d-flex align-items-center gap-1 min-w-0">
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="docBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
-              <button type="button" class="btn btn-sm btn-primary rounded-pill px-2" id="docSaveBtn" title="Save Document"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
+              <button type="button" class="btn btn-sm" id="docBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
+              <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill px-2" id="docSaveBtn" title="Save Document"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
               <span class="fw-bold text-truncate ms-1" style="max-width:130px;">${Utils.escapeHtml(file.name)}</span>
-              <span class="badge bg-success-subtle text-success d-none d-sm-inline" id="docSaveState">Saved</span>
+              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline" id="docSaveState">Saved</span>
             </div>
             <div class="d-flex align-items-center gap-1">
-              <button type="button" class="btn btn-sm ${docMobFormatOpen ? 'btn-info text-white' : 'btn-outline-secondary'} d-md-none" id="docMobFmtToggle" title="More Formatting"><i class="bi bi-fonts"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="docTopFindBtn" title="Find & Replace"><i class="bi bi-search"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="docTopUndoBtn" title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
+              <button type="button" class="btn btn-sm d-md-none ${docMobViewMode === 'print' ? 'bg-white text-primary' : ''}" id="docMobViewBtn" title="Toggle Mobile / Print View"><i class="bi ${docMobViewMode === 'print' ? 'bi-file-earmark-text' : 'bi-phone'}"></i></button>
+              <button type="button" class="btn btn-sm d-md-none" id="docTopFindBtn" title="Find & Replace"><i class="bi bi-search"></i></button>
+              <button type="button" class="btn btn-sm d-md-none" id="docTopUndoBtn" title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
               <select class="form-select form-select-sm d-none d-md-block" id="docPageSize" style="width:auto;" title="Page Size">
                 <option value="a4" ${docMeta.pageSize === 'a4' ? 'selected' : ''}>A4</option>
                 <option value="letter" ${docMeta.pageSize === 'letter' ? 'selected' : ''}>Letter</option>
@@ -716,11 +721,11 @@ window.SPT.OfficeCodeStudio = (() => {
                 <option value="portrait" ${docMeta.orientation === 'portrait' ? 'selected' : ''}>Portrait</option>
                 <option value="landscape" ${docMeta.orientation === 'landscape' ? 'selected' : ''}>Landscape</option>
               </select>
-              <button type="button" class="btn btn-sm btn-outline-primary d-none d-md-inline-flex" id="docExpDocxBtn">.DOCX</button>
+              <button type="button" class="btn btn-sm d-none d-md-inline-flex" id="docExpDocxBtn">.DOCX</button>
               <button type="button" class="btn btn-sm btn-danger d-none d-md-inline-flex" id="docExpPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex" id="docPrintBtn" title="Print Preview"><i class="bi bi-printer"></i></button>
+              <button type="button" class="btn btn-sm d-none d-md-inline-flex" id="docPrintBtn" title="Print Preview"><i class="bi bi-printer"></i></button>
               <div class="dropdown d-md-none">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export & Page Setup"><i class="bi bi-three-dots-vertical"></i></button>
+                <button class="btn btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export & Page Setup"><i class="bi bi-three-dots-vertical"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end">
                   <li><button class="dropdown-item" type="button" id="docMenuPdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>Export Multi-Page PDF</button></li>
                   <li><button class="dropdown-item" type="button" id="docMenuDocx"><i class="bi bi-file-earmark-word text-primary me-2"></i>Download .DOCX</button></li>
@@ -792,7 +797,7 @@ window.SPT.OfficeCodeStudio = (() => {
 
         <!-- Independently Scrollable Document Canvas -->
         <div class="spt-office-scroll-body">
-          <div class="spt-doc-page-canvas p-4 p-md-5 mb-2" style="max-width:${pageMaxW};">
+          <div class="spt-doc-page-canvas p-3 p-md-5 mb-2" style="max-width:${docMobViewMode === 'mobile' ? '100%' : pageMaxW};">
             ${docMeta.headerText ? `<div class="small text-muted border-bottom pb-1 mb-3">${Utils.escapeHtml(docMeta.headerText)}</div>` : ''}
             <div id="docSurface" contenteditable="true" spellcheck="true" style="outline:none;min-height:660px;line-height:${docMeta.lineHeight};">${file.content || '<p></p>'}</div>
             ${docMeta.footerText ? `<div class="small text-muted border-top pt-1 mt-3">${Utils.escapeHtml(docMeta.footerText)}</div>` : ''}
@@ -803,34 +808,65 @@ window.SPT.OfficeCodeStudio = (() => {
           </div>
         </div>
 
-        <!-- Mobile Floating Pill Formatting Bar (Matches Word/Docs Android Reference) -->
-        <div class="spt-mob-doc-pill-wrap d-md-none no-print">
-          <div class="spt-mob-doc-pill">
-            <div class="dropup">
-              <button type="button" data-bs-toggle="dropdown" title="Insert"><i class="bi bi-plus-lg"></i></button>
-              <ul class="dropdown-menu">
-                <li><button class="dropdown-item" type="button" id="docMobInsTable"><i class="bi bi-table me-2"></i>Insert Table</button></li>
-                <li><button class="dropdown-item" type="button" id="docMobInsBreak"><i class="bi bi-file-break me-2"></i>Page Break</button></li>
-                <li><button class="dropdown-item" type="button" id="docMobInsLink"><i class="bi bi-link-45deg me-2"></i>Insert Link</button></li>
-                <li><button class="dropdown-item" type="button" id="docMobInsDate"><i class="bi bi-calendar-date me-2"></i>Date &amp; Time</button></li>
-              </ul>
+        <!-- Microsoft 365 Word Android Expandable Bottom Ribbon Drawer -->
+        ${docMobDrawerOpen ? `
+          <div class="spt-ms365-drawer d-md-none no-print">
+            <div class="spt-ms365-drawer-tabs">
+              <button type="button" class="${docMobDrawerTab === 'home' ? 'active-word' : ''}" data-docdtab="home">Home</button>
+              <button type="button" class="${docMobDrawerTab === 'insert' ? 'active-word' : ''}" data-docdtab="insert">Insert</button>
+              <button type="button" class="${docMobDrawerTab === 'layout' ? 'active-word' : ''}" data-docdtab="layout">Layout</button>
+              <button type="button" class="ms-auto text-muted" id="docDrawerClose"><i class="bi bi-chevron-down"></i></button>
             </div>
-            <button type="button" data-docmob="bold" title="Bold"><i class="bi bi-type-bold"></i></button>
-            <button type="button" data-docmob="italic" title="Italic"><i class="bi bi-type-italic"></i></button>
-            <button type="button" data-docmob="underline" title="Underline"><i class="bi bi-type-underline"></i></button>
-            <button type="button" id="docMobHiliteBtn" title="Highlight"><i class="bi bi-highlighter"></i></button>
-            <button type="button" id="docMobColorBtn" title="Text Color"><i class="bi bi-fonts"></i></button>
-            <div class="dropup">
-              <button type="button" data-bs-toggle="dropdown" title="Paragraph & Lists"><i class="bi bi-three-dots-vertical"></i></button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                <li><button class="dropdown-item" type="button" data-docmob="insertUnorderedList"><i class="bi bi-list-ul me-2"></i>Bullets</button></li>
-                <li><button class="dropdown-item" type="button" data-docmob="insertOrderedList"><i class="bi bi-list-ol me-2"></i>Numbering</button></li>
-                <li><button class="dropdown-item" type="button" data-docmob="justifyLeft"><i class="bi bi-text-left me-2"></i>Align Left</button></li>
-                <li><button class="dropdown-item" type="button" data-docmob="justifyCenter"><i class="bi bi-text-center me-2"></i>Center</button></li>
-                <li><button class="dropdown-item" type="button" data-docmob="removeFormat"><i class="bi bi-eraser me-2"></i>Clear Formatting</button></li>
-              </ul>
-            </div>
+            ${docMobDrawerTab === 'home' ? `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="bold"><i class="bi bi-type-bold"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="italic"><i class="bi bi-type-italic"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="underline"><i class="bi bi-type-underline"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="strikeThrough"><i class="bi bi-type-strikethrough"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="superscript">x²</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="subscript">x₂</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="insertUnorderedList"><i class="bi bi-list-ul"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="insertOrderedList"><i class="bi bi-list-ol"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="justifyLeft"><i class="bi bi-text-left"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="justifyCenter"><i class="bi bi-text-center"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="justifyRight"><i class="bi bi-text-right"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="justifyFull"><i class="bi bi-justify"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="indent"><i class="bi bi-text-indent-left"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="outdent"><i class="bi bi-text-indent-right"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="formatBlock" data-val="H1">H1</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="formatBlock" data-val="H2">H2</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="formatBlock" data-val="P">Normal</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-docmob="removeFormat"><i class="bi bi-eraser me-1"></i>Clear</button>
+              </div>
+            ` : docMobDrawerTab === 'insert' ? `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="docMobInsTable"><i class="bi bi-table me-1"></i>Table</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="docMobInsBreak"><i class="bi bi-file-break me-1"></i>Page Break</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="docMobInsLink"><i class="bi bi-link-45deg me-1"></i>Link</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="docMobInsDate"><i class="bi bi-calendar-date me-1"></i>Date</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-docmob="insertHorizontalRule">— Line</button>
+              </div>
+            ` : `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-danger" id="docMobExpPdf"><i class="bi bi-file-earmark-pdf me-1"></i>Export PDF</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="docMobExpDocx">.DOCX</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="docMobHdrBtn">Header/Footer</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="docMobPrintBtn"><i class="bi bi-printer me-1"></i>Print</button>
+              </div>
+            `}
           </div>
+        ` : ''}
+
+        <!-- Microsoft 365 Word Android Bottom Quick Strip -->
+        <div class="spt-mob-sh-strip border-top d-md-none no-print">
+          <button type="button" class="${docMobDrawerOpen ? 'active' : ''}" id="docMobHomeBtn" title="Office Ribbon"><i class="bi ${docMobDrawerOpen ? 'bi-chevron-down' : 'bi-chevron-up'} me-1"></i><span class="small fw-semibold">Home</span></button>
+          <button type="button" data-docmob="bold" title="Bold"><i class="bi bi-type-bold"></i></button>
+          <button type="button" data-docmob="italic" title="Italic"><i class="bi bi-type-italic"></i></button>
+          <button type="button" data-docmob="underline" title="Underline"><i class="bi bi-type-underline"></i></button>
+          <button type="button" id="docMobHiliteBtn" title="Highlight"><i class="bi bi-highlighter"></i></button>
+          <button type="button" id="docMobColorBtn" title="Font Color"><i class="bi bi-fonts"></i></button>
+          <button type="button" data-docmob="insertUnorderedList" title="Bullets"><i class="bi bi-list-ul"></i></button>
+          <button type="button" data-docmob="insertOrderedList" title="Numbering"><i class="bi bi-list-ol"></i></button>
         </div>
       </div>
     `;
@@ -881,13 +917,28 @@ window.SPT.OfficeCodeStudio = (() => {
     container.querySelectorAll('#docToolbar button, .spt-mob-doc-pill button').forEach((b) => {
       b.addEventListener('mousedown', (e) => e.preventDefault());
     });
+    // Preserve selection on toolbar & MS 365 mobile drawer clicks!
+    container.querySelectorAll('#docToolbar button, .spt-mob-sh-strip button, .spt-ms365-drawer button').forEach((b) => {
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+    });
     container.querySelectorAll('[data-docmob]').forEach((b) => {
       b.addEventListener('click', () => {
-        document.execCommand(b.getAttribute('data-docmob'), false, null);
+        document.execCommand(b.getAttribute('data-docmob'), false, b.getAttribute('data-val') || null);
         surface.focus();
       });
     });
-    container.querySelector('#docMobFmtToggle')?.addEventListener('click', () => { docMobFormatOpen = !docMobFormatOpen; persist().then(renderView); });
+    container.querySelector('#docMobHomeBtn')?.addEventListener('click', () => { docMobDrawerOpen = !docMobDrawerOpen; persist().then(renderView); });
+    container.querySelector('#docDrawerClose')?.addEventListener('click', () => { docMobDrawerOpen = false; persist().then(renderView); });
+    container.querySelectorAll('[data-docdtab]').forEach((b) => b.addEventListener('click', () => { docMobDrawerTab = b.getAttribute('data-docdtab'); persist().then(renderView); }));
+    container.querySelector('#docMobViewBtn')?.addEventListener('click', () => {
+      docMobViewMode = docMobViewMode === 'mobile' ? 'print' : 'mobile';
+      Utils.showToast(docMobViewMode === 'mobile' ? 'Mobile View' : 'Print Layout View', 'info');
+      persist().then(renderView);
+    });
+    container.querySelector('#docMobExpPdf')?.addEventListener('click', () => container.querySelector('#docExpPdfBtn')?.click());
+    container.querySelector('#docMobExpDocx')?.addEventListener('click', () => container.querySelector('#docExpDocxBtn')?.click());
+    container.querySelector('#docMobHdrBtn')?.addEventListener('click', () => container.querySelector('#docHdrFtrBtn')?.click());
+    container.querySelector('#docMobPrintBtn')?.addEventListener('click', () => container.querySelector('#docPrintBtn')?.click());
     container.querySelector('#docTopFindBtn')?.addEventListener('click', () => container.querySelector('#docFindBtn')?.click());
     container.querySelector('#docTopUndoBtn')?.addEventListener('click', () => { document.execCommand('undo', false, null); surface.focus(); });
     container.querySelector('#docMenuRedo')?.addEventListener('click', () => { document.execCommand('redo', false, null); surface.focus(); });
@@ -1059,38 +1110,32 @@ window.SPT.OfficeCodeStudio = (() => {
     container.innerHTML = `
       <div class="spt-office-viewport">
         <div class="spt-office-fixed-top no-print">
-          <!-- Compact Google Sheets / Excel Top Bar -->
-          <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom">
+          <!-- Microsoft 365 Excel Android Top Bar -->
+          <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom spt-ms365-excel-hdr">
             <div class="d-flex align-items-center gap-1 min-w-0">
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="shBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
-              <button type="button" class="btn btn-sm btn-primary rounded-pill px-2" id="shSaveBtn" title="Save Workbook"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
+              <button type="button" class="btn btn-sm" id="shBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
+              <button type="button" class="btn btn-sm btn-light text-success fw-bold rounded-pill px-2" id="shSaveBtn" title="Save Workbook"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
               <span class="fw-bold text-truncate ms-1" style="max-width:125px;">${Utils.escapeHtml(file.name)}</span>
-              <span class="badge bg-success-subtle text-success d-none d-sm-inline" id="shSaveBadge">Saved</span>
+              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline" id="shSaveBadge">Saved</span>
             </div>
             <div class="d-flex align-items-center gap-1">
-              <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="shMobUndoTop" ${shUndoStack.length ? '' : 'disabled'} title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="shMobRedoTop" ${shRedoStack.length ? '' : 'disabled'} title="Redo"><i class="bi bi-arrow-clockwise"></i></button>
-              <div class="dropdown d-md-none">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" title="Insert Row / Col / Sheet"><i class="bi bi-plus-lg"></i></button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                  <li><button class="dropdown-item" type="button" id="shMenuAddRow"><i class="bi bi-plus-square me-2"></i>Add Row</button></li>
-                  <li><button class="dropdown-item" type="button" id="shMenuDelRow"><i class="bi bi-dash-square me-2"></i>Delete Selected Row(s)</button></li>
-                  <li><button class="dropdown-item" type="button" id="shMenuAddCol"><i class="bi bi-layout-three-columns me-2"></i>Add Column</button></li>
-                  <li><button class="dropdown-item" type="button" id="shMenuDelCol"><i class="bi bi-dash-circle me-2"></i>Delete Selected Col(s)</button></li>
-                  <li><hr class="dropdown-divider"></li>
-                  <li><button class="dropdown-item" type="button" id="shMenuAddSheet"><i class="bi bi-file-earmark-plus me-2"></i>New Worksheet</button></li>
-                </ul>
-              </div>
-              <button type="button" class="btn btn-sm ${shMultiSelectMode ? 'btn-success' : 'btn-outline-success'} d-md-none" id="shMobMultiBtn" title="Multi-Select Mode"><i class="bi bi-ui-checks-grid"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-success d-none d-md-inline-flex" id="shExpXlsxBtn">.XLSX</button>
-              <button type="button" class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex" id="shExpCsvBtn">.CSV</button>
+              <button type="button" class="btn btn-sm d-md-none" id="shMobUndoTop" ${shUndoStack.length ? '' : 'disabled'} title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
+              <button type="button" class="btn btn-sm d-md-none" id="shMobRedoTop" ${shRedoStack.length ? '' : 'disabled'} title="Redo"><i class="bi bi-arrow-clockwise"></i></button>
+              <button type="button" class="btn btn-sm ${shMultiSelectMode ? 'bg-white text-success fw-bold' : ''} d-md-none" id="shMobMultiBtn" title="Multi-Select Mode"><i class="bi bi-ui-checks-grid"></i></button>
+              <button type="button" class="btn btn-sm d-none d-md-inline-flex" id="shExpXlsxBtn">.XLSX</button>
+              <button type="button" class="btn btn-sm d-none d-md-inline-flex" id="shExpCsvBtn">.CSV</button>
               <button type="button" class="btn btn-sm btn-danger d-none d-md-inline-flex" id="shExpPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
               <div class="dropdown d-md-none">
-                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" title="More Actions"><i class="bi bi-three-dots-vertical"></i></button>
+                <button class="btn btn-sm" type="button" data-bs-toggle="dropdown" title="More Actions"><i class="bi bi-three-dots-vertical"></i></button>
                 <ul class="dropdown-menu dropdown-menu-end">
                   <li><button class="dropdown-item" type="button" id="shMenuPdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>Export Multi-Page PDF</button></li>
                   <li><button class="dropdown-item" type="button" id="shMenuXlsx"><i class="bi bi-file-earmark-excel text-success me-2"></i>Download .XLSX</button></li>
                   <li><button class="dropdown-item" type="button" id="shMenuCsv"><i class="bi bi-filetype-csv me-2"></i>Download .CSV</button></li>
+                  <li><hr class="dropdown-divider"></li>
+                  <li><button class="dropdown-item" type="button" id="shMenuAddRow"><i class="bi bi-plus-square me-2"></i>Add Row</button></li>
+                  <li><button class="dropdown-item" type="button" id="shMenuDelRow"><i class="bi bi-dash-square me-2"></i>Delete Selected Row(s)</button></li>
+                  <li><button class="dropdown-item" type="button" id="shMenuAddCol"><i class="bi bi-layout-three-columns me-2"></i>Add Column</button></li>
+                  <li><button class="dropdown-item" type="button" id="shMenuDelCol"><i class="bi bi-dash-circle me-2"></i>Delete Selected Col(s)</button></li>
                   <li><hr class="dropdown-divider"></li>
                   <li><button class="dropdown-item" type="button" id="shMenuFillD"><i class="bi bi-arrow-down-square me-2"></i>Fill Down</button></li>
                   <li><button class="dropdown-item" type="button" id="shMenuFillR"><i class="bi bi-arrow-right-square me-2"></i>Fill Right</button></li>
@@ -1237,20 +1282,80 @@ window.SPT.OfficeCodeStudio = (() => {
           ${book.sheets.length > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" id="shDelSheetBtn" title="Delete Sheet"><i class="bi bi-trash"></i></button>' : ''}
         </div>
 
-        <!-- Mobile Google Sheets Bottom Formula Pill + Formatting Strip (Matches Reference Image 3) -->
+        <!-- Microsoft 365 Excel Android Formula Chips + Formula Pill + Expandable Ribbon Drawer -->
+        <div class="spt-ms365-fx-chips d-md-none no-print">
+          <button type="button" data-shfxchip="=SUM(">SUM</button>
+          <button type="button" data-shfxchip="=AVERAGE(">AVG</button>
+          <button type="button" data-shfxchip="=MIN(">MIN</button>
+          <button type="button" data-shfxchip="=MAX(">MAX</button>
+          <button type="button" data-shfxchip="=COUNT(">COUNT</button>
+          <button type="button" data-shfxchip="=IF(">IF</button>
+          <button type="button" data-shfxchip="=ROUND(">ROUND</button>
+        </div>
         <div class="spt-mob-fx-wrap d-md-none no-print">
           <div class="spt-mob-fx-pill">
-            <span class="badge bg-primary-subtle text-primary font-monospace" id="shMobNameBox">${formatRangeLabel()}</span>
+            <span class="badge bg-success-subtle text-success font-monospace" id="shMobNameBox">${formatRangeLabel()}</span>
             <span class="fw-bold small text-muted">fx</span>
             <input type="text" id="shMobFxInput" value="${Utils.escapeHtml(curRaw)}" placeholder="Enter text or formula">
             <button type="button" class="btn btn-sm btn-success rounded-circle p-0" id="shMobFxOkBtn" style="width:26px;height:26px;" title="Apply"><i class="bi bi-check-lg"></i></button>
           </div>
         </div>
-        <div class="spt-mob-sh-strip d-md-none no-print">
+        ${shMobDrawerOpen ? `
+          <div class="spt-ms365-drawer d-md-none no-print">
+            <div class="spt-ms365-drawer-tabs">
+              <button type="button" class="${shMobDrawerTab === 'home' ? 'active-excel' : ''}" data-shdtab="home">Home</button>
+              <button type="button" class="${shMobDrawerTab === 'insert' ? 'active-excel' : ''}" data-shdtab="insert">Insert</button>
+              <button type="button" class="${shMobDrawerTab === 'data' ? 'active-excel' : ''}" data-shdtab="data">Data</button>
+              <button type="button" class="${shMobDrawerTab === 'view' ? 'active-excel' : ''}" data-shdtab="view">View</button>
+              <button type="button" class="ms-auto text-muted" id="shDrawerClose"><i class="bi bi-chevron-down"></i></button>
+            </div>
+            ${shMobDrawerTab === 'home' ? `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwBold"><i class="bi bi-type-bold"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwItalic"><i class="bi bi-type-italic"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwUnder"><i class="bi bi-type-underline"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwStrike"><i class="bi bi-type-strikethrough"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwBorder"><i class="bi bi-border-all"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwWrap"><i class="bi bi-text-wrap"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwCurr">₹</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwPct">%</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwComma">,</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="shDrwClear">Clear</button>
+              </div>
+            ` : shMobDrawerTab === 'insert' ? `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-success" id="shDrwAddRow">+ Row</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="shDrwDelRow">- Row</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="shDrwAddCol">+ Col</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="shDrwDelCol">- Col</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="shDrwAddSheet">+ Sheet</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwRenSheet">Rename</button>
+              </div>
+            ` : shMobDrawerTab === 'data' ? `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwSortAsc">Sort A-Z</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwSortDesc">Sort Z-A</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwFilter">Filter</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwFillD">Fill ↓</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwFillR">Fill →</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwHide">Hide</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwFind">Find</button>
+              </div>
+            ` : `
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-info" id="shDrwFreeze">Freeze Row 1</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwColW">Col Width</button>
+                <button type="button" class="btn btn-sm btn-outline-success" id="shDrwXlsx">.XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="shDrwCsv">.CSV</button>
+                <button type="button" class="btn btn-sm btn-danger" id="shDrwPdf">PDF</button>
+              </div>
+            `}
+          </div>
+        ` : ''}
+        <div class="spt-mob-sh-strip border-top d-md-none no-print">
+          <button type="button" class="${shMobDrawerOpen ? 'active' : ''}" id="shMobHomeBtn" title="Office Ribbon"><i class="bi ${shMobDrawerOpen ? 'bi-chevron-down' : 'bi-chevron-up'} me-1"></i><span class="small fw-semibold">Home</span></button>
           <button type="button" id="shMobBoldBtn" title="Bold"><i class="bi bi-type-bold"></i></button>
           <button type="button" id="shMobItalicBtn" title="Italic"><i class="bi bi-type-italic"></i></button>
-          <button type="button" id="shMobUnderBtn" title="Underline"><i class="bi bi-type-underline"></i></button>
-          <button type="button" id="shMobAlignBtn" title="Center Align"><i class="bi bi-text-center"></i></button>
           <button type="button" id="shMobCopyBtn" title="Copy Range"><i class="bi bi-clipboard"></i></button>
           <button type="button" id="shMobPasteBtn" title="Paste Table"><i class="bi bi-clipboard-plus text-primary"></i></button>
           <button type="button" id="shMobClearBtn" title="Clear Range"><i class="bi bi-eraser text-danger"></i></button>
@@ -2024,9 +2129,47 @@ window.SPT.OfficeCodeStudio = (() => {
     container.querySelector('#shMobPasteBtn')?.addEventListener('click', () => container.querySelector('#shPasteTableBtn')?.click());
     container.querySelector('#shMobBoldBtn')?.addEventListener('click', () => container.querySelector('#shBoldBtn')?.click());
     container.querySelector('#shMobItalicBtn')?.addEventListener('click', () => container.querySelector('#shItalicBtn')?.click());
-    container.querySelector('#shMobUnderBtn')?.addEventListener('click', () => container.querySelector('#shUnderBtn')?.click());
-    container.querySelector('#shMobAlignBtn')?.addEventListener('click', () => applyStyleToSelection((s) => ({ ...s, align: s.align === 'center' ? 'left' : 'center' })));
     container.querySelector('#shMobClearBtn')?.addEventListener('click', () => container.querySelector('#shClearBtn')?.click());
+
+    // Microsoft 365 Excel Android Drawer + Formula Chips Wire-up
+    container.querySelector('#shMobHomeBtn')?.addEventListener('click', () => { shMobDrawerOpen = !shMobDrawerOpen; renderView(); });
+    container.querySelector('#shDrawerClose')?.addEventListener('click', () => { shMobDrawerOpen = false; renderView(); });
+    container.querySelectorAll('[data-shdtab]').forEach((b) => b.addEventListener('click', () => { shMobDrawerTab = b.getAttribute('data-shdtab'); renderView(); }));
+    container.querySelectorAll('[data-shfxchip]').forEach((b) => b.addEventListener('click', () => {
+      if (!mobFxInp) return;
+      mobFxInp.value = b.getAttribute('data-shfxchip');
+      mobFxInp.focus();
+    }));
+
+    const mapClick = (srcId, targetId) => container.querySelector(srcId)?.addEventListener('click', () => container.querySelector(targetId)?.click());
+    mapClick('#shDrwBold', '#shBoldBtn');
+    mapClick('#shDrwItalic', '#shItalicBtn');
+    mapClick('#shDrwUnder', '#shUnderBtn');
+    mapClick('#shDrwStrike', '#shStrikeBtn');
+    mapClick('#shDrwBorder', '#shBorderBtn');
+    mapClick('#shDrwWrap', '#shWrapBtn');
+    mapClick('#shDrwCurr', '#shFmtCurrBtn');
+    mapClick('#shDrwPct', '#shFmtPctBtn');
+    mapClick('#shDrwComma', '#shFmtCommaBtn');
+    mapClick('#shDrwClear', '#shClearBtn');
+    mapClick('#shDrwAddRow', '#shAddRowBtn');
+    mapClick('#shDrwDelRow', '#shDelRowBtn');
+    mapClick('#shDrwAddCol', '#shAddColBtn');
+    mapClick('#shDrwDelCol', '#shDelColBtn');
+    mapClick('#shDrwAddSheet', '#shAddSheetBtn');
+    mapClick('#shDrwRenSheet', '#shRenSheetBtn');
+    mapClick('#shDrwSortAsc', '#shSortAscBtn');
+    mapClick('#shDrwSortDesc', '#shSortDescBtn');
+    mapClick('#shDrwFilter', '#shFilterBtn');
+    mapClick('#shDrwFillD', '#shFillDownBtn');
+    mapClick('#shDrwFillR', '#shFillRightBtn');
+    mapClick('#shDrwHide', '#shHideSelBtn');
+    mapClick('#shDrwFind', '#shFindBtn');
+    mapClick('#shDrwFreeze', '#shFreezeRowBtn');
+    mapClick('#shDrwColW', '#shColWidthBtn');
+    mapClick('#shDrwXlsx', '#shExpXlsxBtn');
+    mapClick('#shDrwCsv', '#shExpCsvBtn');
+    mapClick('#shDrwPdf', '#shExpPdfBtn');
   }
 
   // ==================== 4. VS CODE-LIKE CODE IDE & COMPLETE PROJECT ZIP ====================
