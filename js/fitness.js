@@ -255,16 +255,23 @@ window.SPT.Fitness = (() => {
     stepTracker.status = 'running';
     stepTracker.startedAt = Date.now();
     let lastPersistAt = Date.now();
+    let baselineMag = null;
+    let receivedValidSample = false;
 
     stepTracker.handler = (e) => {
       if (stepTracker.status !== 'running') return;
-      const acc = e.accelerationIncludingGravity || e.acceleration;
-      if (!acc) return;
+      const acc = e.acceleration || e.accelerationIncludingGravity;
+      if (!acc || (acc.x === null && acc.y === null && acc.z === null)) return;
+      receivedValidSample = true;
       const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
-      const delta = Math.abs(mag - stepTracker.lastMag);
-      stepTracker.lastMag = mag;
+      if (baselineMag === null) {
+        baselineMag = mag;
+        return;
+      }
+      baselineMag = baselineMag * 0.85 + mag * 0.15;
+      const delta = mag - baselineMag;
       const now = Date.now();
-      if (delta > 2.2 && now - stepTracker.lastPeakAt > 280) {
+      if (delta > 1.15 && now - stepTracker.lastPeakAt > 260) {
         stepTracker.lastPeakAt = now;
         stepTracker.sessionSteps += 1;
         const today = getDayRecord();
@@ -275,7 +282,11 @@ window.SPT.Fitness = (() => {
         dailyMap.set(today.date, today);
         const liveNum = document.getElementById('fitLiveStepNum');
         if (liveNum) liveNum.textContent = today.steps.toLocaleString();
-        if (now - lastPersistAt > 5000) {
+        const tabNum = document.getElementById('fitStepsTabNum');
+        if (tabNum) tabNum.textContent = today.steps.toLocaleString();
+        const tabMeta = document.getElementById('fitStepsTabMeta');
+        if (tabMeta) tabMeta.textContent = `Goal: ${goals.stepsTarget.toLocaleString()} • ${today.distanceKm.toFixed(2)} km • ${today.calories} kcal`;
+        if (now - lastPersistAt > 3000) {
           lastPersistAt = now;
           saveDayRecord(today);
         }
@@ -283,6 +294,13 @@ window.SPT.Fitness = (() => {
     };
 
     window.addEventListener('devicemotion', stepTracker.handler);
+    setTimeout(() => {
+      if (stepTracker.status === 'running' && !receivedValidSample) {
+        stepTracker.sensorState = 'unsupported';
+        Utils.showToast('No accelerometer data received from this device. Use Manual Step Entry.', 'warning');
+        renderFitnessView();
+      }
+    }, 2500);
     stepTracker.timerId = setInterval(() => {
       if (stepTracker.status === 'running') {
         const el = document.getElementById('fitStepElapsed');
@@ -633,8 +651,8 @@ window.SPT.Fitness = (() => {
               <span class="badge ${stepTracker.sensorState === 'active' ? 'bg-success' : 'bg-secondary'}">${stepTracker.sensorState.toUpperCase()}</span>
             </div>
             <div class="text-center py-2">
-              <div class="display-6 fw-bold text-success">${today.steps.toLocaleString()}</div>
-              <div class="small text-muted">Goal: ${goals.stepsTarget.toLocaleString()} • ${today.distanceKm.toFixed(2)} km • ${today.calories} kcal</div>
+              <div class="display-6 fw-bold text-success" id="fitStepsTabNum">${today.steps.toLocaleString()}</div>
+              <div class="small text-muted" id="fitStepsTabMeta">Goal: ${goals.stepsTarget.toLocaleString()} • ${today.distanceKm.toFixed(2)} km • ${today.calories} kcal</div>
               <div class="small text-muted mt-1">Session Timer: <strong id="fitStepElapsed">${formatDuration(stepTracker.elapsedMs)}</strong></div>
             </div>
             <div class="d-flex flex-wrap justify-content-center gap-2 my-2">
