@@ -702,13 +702,13 @@ window.SPT.OfficeCodeStudio = (() => {
         <div class="spt-office-fixed-top no-print">
           <!-- Microsoft 365 Word Android Top File Bar -->
           <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom spt-ms365-word-hdr">
-            <div class="d-flex align-items-center gap-1 min-w-0">
-              <button type="button" class="btn btn-sm" id="docBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
-              <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill px-2" id="docSaveBtn" title="Save Document"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
-              <span class="fw-bold text-truncate ms-1" style="max-width:130px;">${Utils.escapeHtml(file.name)}</span>
-              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline" id="docSaveState">Saved</span>
+            <div class="d-flex align-items-center gap-1 flex-grow-1 min-w-0">
+              <button type="button" class="btn btn-sm flex-shrink-0" id="docBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
+              <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill px-2 flex-shrink-0" id="docSaveBtn" title="Save Document"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
+              <span class="fw-bold text-truncate ms-1 min-w-0">${Utils.escapeHtml(file.name)}</span>
+              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline flex-shrink-0" id="docSaveState">Saved</span>
             </div>
-            <div class="d-flex align-items-center gap-1">
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
               <button type="button" class="btn btn-sm d-md-none ${docMobViewMode === 'print' ? 'bg-white text-primary' : ''}" id="docMobViewBtn" title="Toggle Mobile / Print View"><i class="bi ${docMobViewMode === 'print' ? 'bi-file-earmark-text' : 'bi-phone'}"></i></button>
               <button type="button" class="btn btn-sm d-md-none" id="docTopFindBtn" title="Find & Replace"><i class="bi bi-search"></i></button>
               <button type="button" class="btn btn-sm d-md-none" id="docTopUndoBtn" title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
@@ -1112,13 +1112,13 @@ window.SPT.OfficeCodeStudio = (() => {
         <div class="spt-office-fixed-top no-print">
           <!-- Microsoft 365 Excel Android Top Bar -->
           <div class="d-flex align-items-center justify-content-between gap-1 px-2 py-2 border-bottom spt-ms365-excel-hdr">
-            <div class="d-flex align-items-center gap-1 min-w-0">
-              <button type="button" class="btn btn-sm" id="shBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
-              <button type="button" class="btn btn-sm btn-light text-success fw-bold rounded-pill px-2" id="shSaveBtn" title="Save Workbook"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
-              <span class="fw-bold text-truncate ms-1" style="max-width:125px;">${Utils.escapeHtml(file.name)}</span>
-              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline" id="shSaveBadge">Saved</span>
+            <div class="d-flex align-items-center gap-1 flex-grow-1 min-w-0">
+              <button type="button" class="btn btn-sm flex-shrink-0" id="shBackBtn" title="Back to Files"><i class="bi bi-arrow-left"></i><span class="d-none d-sm-inline ms-1">Files</span></button>
+              <button type="button" class="btn btn-sm btn-light text-success fw-bold rounded-pill px-2 flex-shrink-0" id="shSaveBtn" title="Save Workbook"><i class="bi bi-check-lg"></i><span class="d-none d-sm-inline ms-1">Save</span></button>
+              <span class="fw-bold text-truncate ms-1 min-w-0">${Utils.escapeHtml(file.name)}</span>
+              <span class="badge bg-white bg-opacity-25 text-white d-none d-sm-inline flex-shrink-0" id="shSaveBadge">Saved</span>
             </div>
-            <div class="d-flex align-items-center gap-1">
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
               <button type="button" class="btn btn-sm d-md-none" id="shMobUndoTop" ${shUndoStack.length ? '' : 'disabled'} title="Undo"><i class="bi bi-arrow-counterclockwise"></i></button>
               <button type="button" class="btn btn-sm d-md-none" id="shMobRedoTop" ${shRedoStack.length ? '' : 'disabled'} title="Redo"><i class="bi bi-arrow-clockwise"></i></button>
               <button type="button" class="btn btn-sm ${shMultiSelectMode ? 'bg-white text-success fw-bold' : ''} d-md-none" id="shMobMultiBtn" title="Multi-Select Mode"><i class="bi bi-ui-checks-grid"></i></button>
