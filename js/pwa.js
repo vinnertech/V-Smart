@@ -97,15 +97,40 @@ window.SPT.PWA = (() => {
     return Promise.resolve();
   }
 
+  async function forceSyncAndReload() {
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch (_) {}
+    window.location.reload();
+  }
+
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     const hadController = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || refreshing) return;
+    const triggerReload = () => {
+      if (refreshing) return;
       refreshing = true;
-      if (Utils?.showToast) Utils.showToast('New update applied — refreshing...', 'info');
-      setTimeout(() => window.location.reload(), 350);
+      if (Utils?.showToast) Utils.showToast('New update synced — refreshing...', 'info');
+      setTimeout(() => window.location.reload(), 300);
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) triggerReload();
+    });
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'SW_ACTIVATED' && ev.data.version) {
+        const prevVer = localStorage.getItem('spt_sw_version');
+        localStorage.setItem('spt_sw_version', ev.data.version);
+        if (prevVer && prevVer !== ev.data.version) triggerReload();
+      }
     });
 
     window.addEventListener('load', async () => {
@@ -121,7 +146,7 @@ window.SPT.PWA = (() => {
         window.addEventListener('online', checkForUpdates);
         setInterval(() => {
           if (document.visibilityState === 'visible') checkForUpdates();
-        }, 5 * 60 * 1000);
+        }, 90 * 1000);
 
         reg.addEventListener('updatefound', () => {
           const newWorker = reg.installing;
@@ -191,6 +216,7 @@ window.SPT.PWA = (() => {
     init,
     triggerInstall,
     isAppInstalled,
-    checkForUpdates
+    checkForUpdates,
+    forceSyncAndReload
   };
 })();

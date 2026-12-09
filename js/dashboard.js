@@ -340,12 +340,35 @@ window.SPT.Dashboard = (() => {
           </div>
         </div>
         <div class="d-flex gap-2">
-          <button type="button" class="btn btn-sm btn-light text-primary fw-semibold rounded-pill px-3" data-nav="settings"><i class="bi bi-gear me-1"></i>Settings</button>
+          <button type="button" class="btn btn-sm btn-light text-primary fw-semibold rounded-pill px-3" id="dashHeroSettingsBtn" data-nav="settings"><i class="bi bi-gear me-1"></i>Settings</button>
           <button type="button" class="btn btn-sm ${customizing ? 'btn-light text-primary fw-semibold' : 'btn-outline-light'} rounded-pill px-3" id="dashCustomizeBtn">
             <i class="bi bi-stars me-1"></i>${customizing ? 'Done' : 'Customize Widgets'}
           </button>
         </div>
       </div>
+
+      ${customizing ? `
+        <div class="spt-card p-3 mb-3 border-primary shadow-sm">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-sliders text-primary me-1"></i>Customize Widget Order &amp; Visibility</h6>
+            <button type="button" class="btn btn-sm btn-primary" id="dashCustomizeDoneBtn">Done</button>
+          </div>
+          <div class="d-flex flex-column gap-2">
+            ${widgets.map((w, idx) => `
+              <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border bg-body-tertiary">
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input dash-w-vis" type="checkbox" data-idx="${idx}" ${w.visible ? 'checked' : ''}>
+                  <label class="form-check-label fw-semibold small">${Utils.escapeHtml(w.label)}</label>
+                </div>
+                <div class="btn-group btn-group-sm">
+                  <button class="btn btn-outline-secondary dash-w-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
+                  <button class="btn btn-outline-secondary dash-w-down" data-idx="${idx}" ${idx === widgets.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       <!-- Module Search & Category Filter + Quick Actions Grid -->
       <div class="spt-card p-3 mb-3">
@@ -367,26 +390,6 @@ window.SPT.Dashboard = (() => {
         <div id="dashTilesHost">${renderHomeTilesGrid()}</div>
       </div>
 
-      ${customizing ? `
-        <div class="spt-card p-3 mb-3 border-primary">
-          <h6 class="fw-bold mb-2">Customize Widget Order &amp; Visibility</h6>
-          <div class="d-flex flex-column gap-2">
-            ${widgets.map((w, idx) => `
-              <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border bg-body-tertiary">
-                <div class="form-check form-switch mb-0">
-                  <input class="form-check-input dash-w-vis" type="checkbox" data-idx="${idx}" ${w.visible ? 'checked' : ''}>
-                  <label class="form-check-label fw-semibold small">${Utils.escapeHtml(w.label)}</label>
-                </div>
-                <div class="btn-group btn-group-sm">
-                  <button class="btn btn-outline-secondary dash-w-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
-                  <button class="btn btn-outline-secondary dash-w-down" data-idx="${idx}" ${idx === widgets.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-
       <div class="row g-3">
         ${widgets.filter((w) => w.visible).map((w) => `
           <div class="${w.col}">
@@ -403,6 +406,14 @@ window.SPT.Dashboard = (() => {
     container.querySelector('#dashCustomizeBtn')?.addEventListener('click', () => {
       customizing = !customizing;
       renderDashboardView();
+    });
+    container.querySelector('#dashCustomizeDoneBtn')?.addEventListener('click', () => {
+      customizing = false;
+      renderDashboardView();
+    });
+    container.querySelector('#dashHeroSettingsBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.SPT.App.navigate('settings');
     });
 
     const bindTileEvents = (rootEl) => {
@@ -686,6 +697,14 @@ window.SPT.Dashboard = (() => {
 
         <div class="col-12 col-lg-4">
           <div class="spt-card p-3 p-md-4 mb-3">
+            <h6 class="fw-bold mb-2"><i class="bi bi-arrow-repeat me-1 text-success"></i>App Updates &amp; Smart Sync</h6>
+            <p class="small text-muted mb-2">Automatically syncs new features when online. Use Force Sync to immediately pull the latest GitHub deployment.</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-sm btn-primary" id="setCheckUpdateBtn"><i class="bi bi-cloud-check me-1"></i>Check for Updates</button>
+              <button type="button" class="btn btn-sm btn-outline-success" id="setForceSyncBtn"><i class="bi bi-arrow-clockwise me-1"></i>Force Sync Now</button>
+            </div>
+          </div>
+          <div class="spt-card p-3 p-md-4 mb-3">
             <h6 class="fw-bold mb-2"><i class="bi bi-hdd me-1 text-primary"></i>Local Storage Usage</h6>
             <p class="small text-muted mb-2">${Utils.escapeHtml(storageText)}</p>
             <div class="alert alert-warning py-2 small mb-0">
@@ -721,6 +740,17 @@ window.SPT.Dashboard = (() => {
 
     container.querySelector('#setClearAllBtn')?.addEventListener('click', () => {
       window.SPT.Backup.clearAllDataWithConfirm();
+    });
+    container.querySelector('#setCheckUpdateBtn')?.addEventListener('click', async () => {
+      await window.SPT.PWA?.checkForUpdates?.();
+      Utils.showToast('Checked for latest app version!', 'info');
+    });
+    container.querySelector('#setForceSyncBtn')?.addEventListener('click', async () => {
+      if (window.SPT.PWA?.forceSyncAndReload) {
+        await window.SPT.PWA.forceSyncAndReload();
+      } else {
+        window.location.reload();
+      }
     });
   }
 
