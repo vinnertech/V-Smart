@@ -559,6 +559,30 @@ window.SPT.WhatsApp = (() => {
         </div>
       </div>
 
+      <!-- Add Number Manually Inline (Reference: email16.html) -->
+      <div class="spt-card p-3 mb-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-person-plus text-success me-1"></i>Add Number Manually</h6>
+        <div class="row g-2 align-items-end">
+          <div class="col-5 col-sm-3">
+            <label class="form-label small fw-semibold mb-1">Country Code</label>
+            <select class="form-select form-select-sm" id="waManualCc">
+              ${[
+                { c: '91', l: '+91 (India)' }, { c: '1', l: '+1 (US/CA)' }, { c: '44', l: '+44 (UK)' },
+                { c: '971', l: '+971 (UAE)' }, { c: '61', l: '+61 (AU)' }, { c: '65', l: '+65 (SG)' },
+                { c: '49', l: '+49 (DE)' }, { c: '33', l: '+33 (FR)' }, { c: '81', l: '+81 (JP)' }
+              ].map((x) => `<option value="${x.c}" ${defaultCountryCode === x.c ? 'selected' : ''}>${x.l}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-7 col-sm-9">
+            <label class="form-label small fw-semibold mb-1">Phone Number (without country code)</label>
+            <div class="input-group input-group-sm">
+              <input type="tel" class="form-control" id="waManualPhone" placeholder="e.g. 9876543210">
+              <button type="button" class="btn btn-whatsapp fw-semibold" id="waManualAddBtn"><i class="bi bi-plus-lg me-1"></i>Add</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       ${validRecords.length > 0 ? `
         <div class="spt-card p-3 mb-3 border-success">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -623,7 +647,7 @@ window.SPT.WhatsApp = (() => {
                   <th style="width:36px;"><input type="checkbox" class="form-check-input" id="waSelAllCb"></th>
                   <th>#</th>
                   <th>Phone Number</th>
-                  <th>Validation</th>
+                  <th>Template</th>
                   <th>Progress</th>
                   <th class="text-end">Actions</th>
                 </tr>
@@ -634,10 +658,14 @@ window.SPT.WhatsApp = (() => {
                     <td><input type="checkbox" class="form-check-input wa-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}></td>
                     <td class="small text-muted">${idx + 1}</td>
                     <td>
-                      <div class="fw-semibold small">${Utils.escapeHtml(r.displayPhone)}</div>
+                      <div class="fw-semibold small">${Utils.escapeHtml(r.displayPhone)} ${r.valid ? '<span class="badge bg-success-subtle text-success ms-1">Valid</span>' : '<span class="badge bg-danger-subtle text-danger ms-1">Invalid</span>'}</div>
                       ${r.name || r.company ? `<div class="small text-muted">${Utils.escapeHtml([r.name, r.company].filter(Boolean).join(' • '))}</div>` : ''}
                     </td>
-                    <td>${r.valid ? '<span class="badge bg-success-subtle text-success">Valid</span>' : '<span class="badge bg-danger-subtle text-danger">Invalid</span>'}</td>
+                    <td>
+                      <select class="form-select form-select-sm wa-row-tpl" data-id="${r.id}" style="min-width:130px;">
+                        ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
+                      </select>
+                    </td>
                     <td>
                       <select class="form-select form-select-sm wa-status-sel" data-id="${r.id}" style="width: 130px;" ${!r.valid ? 'disabled' : ''}>
                         <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
@@ -724,6 +752,14 @@ window.SPT.WhatsApp = (() => {
       renderNumbersView();
     });
     container.querySelector('#waTplSel')?.addEventListener('change', (e) => { selectedTemplateId = e.target.value; });
+
+    container.querySelector('#waManualAddBtn')?.addEventListener('click', async () => {
+      const cc = container.querySelector('#waManualCc')?.value || defaultCountryCode || '91';
+      const raw = container.querySelector('#waManualPhone')?.value.trim() || '';
+      if (!raw) return Utils.showToast('Please enter a valid phone number', 'warning');
+      await importWaNumbers([{ phone: raw.startsWith('+') ? raw : `+${cc}${raw.replace(/\D/g, '')}` }], 'WhatsApp List');
+      renderNumbersView();
+    });
 
     container.querySelector('#waSwitchToTplBtn')?.addEventListener('click', () => {
       window.SPT.App.navigate('whatsapp-templates');
@@ -884,8 +920,11 @@ window.SPT.WhatsApp = (() => {
     });
     container.querySelectorAll('[data-wasend]').forEach((b) => {
       b.addEventListener('click', async () => {
-        const rec = recordsCache.find((r) => r.id === b.getAttribute('data-wasend'));
-        if (rec) { await openWhatsAppForRecipient(rec, activeTpl); renderNumbersView(); }
+        const id = b.getAttribute('data-wasend');
+        const rec = recordsCache.find((r) => r.id === id);
+        const rowTplSel = container.querySelector(`.wa-row-tpl[data-id="${id}"]`);
+        const chosenTpl = (rowTplSel ? templatesCache.find((t) => t.id === rowTplSel.value) : null) || activeTpl;
+        if (rec) { await openWhatsAppForRecipient(rec, chosenTpl); renderNumbersView(); }
       });
     });
     container.querySelectorAll('[data-wacopynum]').forEach((b) => {

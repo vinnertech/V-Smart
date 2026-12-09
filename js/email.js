@@ -1086,17 +1086,28 @@ window.SPT.Email = (() => {
           </div>
           <div class="col-12 col-md-4 d-flex flex-wrap gap-1 justify-content-md-end">
             <label class="btn btn-sm btn-primary mb-0">
-              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import CSV/TXT/XLSX
-              <input type="file" id="rlImportFile" accept=".csv,.txt,.xlsx,.xls" hidden>
+              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import JSON/CSV/TXT/XLSX
+              <input type="file" id="rlImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
             </label>
             <button type="button" class="btn btn-sm btn-outline-primary" id="rlPasteBtn"><i class="bi bi-clipboard-plus me-1"></i>Paste</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="rlManualAddBtn" title="Add Manual Recipient"><i class="bi bi-person-plus"></i></button>
           </div>
           <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
-            <span class="small text-muted">Sample Template Files:</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download Sample Email CSV</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Download Sample Email TXT</button>
+            <span class="small text-muted">Sample Files:</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleJsonBtn"><i class="bi bi-filetype-json me-1"></i>Sample JSON</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Sample CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Sample TXT</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Add Email Manually Inline (Reference: email16.html) -->
+      <div class="spt-card p-3 mb-3">
+        <h6 class="fw-bold mb-2"><i class="bi bi-person-plus text-primary me-1"></i>Add Email Manually</h6>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-envelope-plus"></i></span>
+          <input type="email" class="form-control" id="rlQuickEmailInput" placeholder="Enter email address (e.g. hr@company.com)">
+          <button type="button" class="btn btn-primary fw-semibold" id="rlQuickAddBtn"><i class="bi bi-plus-lg me-1"></i>Add</button>
         </div>
       </div>
 
@@ -1173,7 +1184,7 @@ window.SPT.Email = (() => {
                   <th style="width:36px;"><input type="checkbox" class="form-check-input" id="rlSelectAllCb"></th>
                   <th>#</th>
                   <th>Recipient</th>
-                  <th>Validation</th>
+                  <th>Template</th>
                   <th>Progress</th>
                   <th class="text-end">Actions</th>
                 </tr>
@@ -1184,10 +1195,14 @@ window.SPT.Email = (() => {
                     <td><input type="checkbox" class="form-check-input rl-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}></td>
                     <td class="small text-muted">${idx + 1}</td>
                     <td>
-                      <div class="fw-semibold small">${Utils.escapeHtml(r.email)}</div>
+                      <div class="fw-semibold small">${Utils.escapeHtml(r.email)} ${r.valid ? '<span class="badge bg-success-subtle text-success ms-1">Valid</span>' : '<span class="badge bg-danger-subtle text-danger ms-1">Invalid</span>'}</div>
                       ${r.name || r.company ? `<div class="small text-muted">${Utils.escapeHtml([r.name, r.company].filter(Boolean).join(' • '))}</div>` : ''}
                     </td>
-                    <td>${r.valid ? '<span class="badge bg-success-subtle text-success">Valid</span>' : '<span class="badge bg-danger-subtle text-danger">Invalid</span>'}</td>
+                    <td>
+                      <select class="form-select form-select-sm rl-row-tpl" data-id="${r.id}" style="min-width:130px;">
+                        ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
+                      </select>
+                    </td>
                     <td>
                       <select class="form-select form-select-sm rl-status-sel" data-id="${r.id}" style="width: 130px;" ${!r.valid ? 'disabled' : ''}>
                         <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
@@ -1251,6 +1266,17 @@ window.SPT.Email = (() => {
       selectedTemplateId = e.target.value;
     });
 
+    container.querySelector('#rlQuickAddBtn')?.addEventListener('click', async () => {
+      const emailEl = container.querySelector('#rlQuickEmailInput');
+      const email = (emailEl?.value || '').trim().toLowerCase();
+      if (!email || !Utils.isValidEmail(email)) return Utils.showToast('Please enter a valid email address', 'warning');
+      await importIntoRecipientList([{ email }], 'Manual List');
+      renderRecipientListsView();
+    });
+    container.querySelector('#rlSampleJsonBtn')?.addEventListener('click', () => {
+      Utils.downloadFile('sample_emails.json', JSON.stringify(['hr@example.com', 'careers@company.in'], null, 2), 'application/json;charset=utf-8');
+    });
+
     container.querySelector('#rlImportFile')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1258,7 +1284,17 @@ window.SPT.Email = (() => {
       const ext = file.name.split('.').pop().toLowerCase();
 
       let rows = [];
-      if (ext === 'xlsx' || ext === 'xls') {
+      if (ext === 'json') {
+        try {
+          const parsed = JSON.parse(await file.text());
+          const arr = Array.isArray(parsed) ? parsed : (parsed.emails || []);
+          rows = arr.map((item) => (typeof item === 'string' ? [item] : [item.email || '', item.name || '', item.company || '']));
+        } catch (_) {
+          Utils.showToast('Invalid JSON file', 'danger');
+          e.target.value = '';
+          return;
+        }
+      } else if (ext === 'xlsx' || ext === 'xls') {
         if (typeof window.XLSX === 'undefined') {
           Utils.showToast('XLSX library unavailable offline. Please import CSV or TXT.', 'warning');
           e.target.value = '';
@@ -1443,9 +1479,12 @@ window.SPT.Email = (() => {
 
     container.querySelectorAll('[data-rlsend]').forEach((b) => {
       b.addEventListener('click', async () => {
-        const rec = recordsCache.find((r) => r.id === b.getAttribute('data-rlsend'));
+        const id = b.getAttribute('data-rlsend');
+        const rec = recordsCache.find((r) => r.id === id);
+        const rowTplSel = container.querySelector(`.rl-row-tpl[data-id="${id}"]`);
+        const chosenTpl = (rowTplSel ? templatesCache.find((t) => t.id === rowTplSel.value) : null) || activeTemplate;
         if (rec) {
-          await openComposeForRecipient(rec, activeTemplate);
+          await openComposeForRecipient(rec, chosenTpl);
           renderRecipientListsView();
         }
       });
