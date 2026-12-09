@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v3.3.0';
+const CACHE_VERSION = 'vsmart-v3.3.1';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -150,9 +150,43 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
+
+  // Android WebAPK Share Target (POST multipart/form-data with shared files/links)
+  if (request.method === 'POST' && url.origin === self.location.origin && url.searchParams.get('share-target') === '1') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const files = formData.getAll('shared_files').filter((f) => f && typeof f.arrayBuffer === 'function' && f.size > 0);
+          if (files.length > 0) {
+            await caches.delete('vsmart-shared-files');
+            const shareCache = await caches.open('vsmart-shared-files');
+            const metaList = [];
+            for (let i = 0; i < files.length; i++) {
+              const f = files[i];
+              const key = `./__vsmart_shared_${i}`;
+              metaList.push({ key, name: f.name || `shared-file-${i}`, type: f.type || 'application/octet-stream' });
+              await shareCache.put(key, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream' } }));
+            }
+            await shareCache.put('./__vsmart_shared_manifest', new Response(JSON.stringify(metaList), { headers: { 'Content-Type': 'application/json' } }));
+            return Response.redirect('./index.html?shared_files=1', 303);
+          }
+          const qs = new URLSearchParams();
+          const st = formData.get('share_title'); if (st) qs.set('share_title', String(st));
+          const sx = formData.get('share_text'); if (sx) qs.set('share_text', String(sx));
+          const su = formData.get('share_url'); if (su) qs.set('share_url', String(su));
+          const qStr = qs.toString();
+          return Response.redirect(`./index.html${qStr ? `?${qStr}` : ''}`, 303);
+        } catch (_) {
+          return Response.redirect('./index.html', 303);
+        }
+      })()
+    );
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   // Navigation requests: Network-first so GitHub Pages deployments apply immediately, fallback to cache offline
   if (request.mode === 'navigate') {

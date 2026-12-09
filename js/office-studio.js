@@ -144,6 +144,29 @@ window.SPT.OfficeCodeStudio = (() => {
   let ideIsRunning = false;
   const deviceFileHandles = new Map();
 
+  async function consumeSharedFilesFromCache() {
+    if (!('caches' in window)) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared_files') !== '1') return;
+    try {
+      const shareCache = await caches.open('vsmart-shared-files');
+      const manifestResp = await shareCache.match('./__vsmart_shared_manifest');
+      if (!manifestResp) return;
+      const metaList = await manifestResp.json();
+      for (const meta of metaList) {
+        const resp = await shareCache.match(meta.key);
+        if (!resp) continue;
+        const blob = await resp.blob();
+        const file = new File([blob], meta.name || 'shared-file', { type: meta.type || blob.type });
+        await importExternalFile(file, null);
+      }
+      await caches.delete('vsmart-shared-files');
+      window.history.replaceState({}, document.title, window.location.pathname);
+      await window.SPT.App.navigate('office-studio');
+      Utils.showToast(`Opened ${metaList.length} shared file(s) in V-SmartApp`, 'success');
+    } catch (_) {}
+  }
+
   async function init() {
     await reload();
     if (Array.isArray(window.__vsmartPendingHandles) && window.__vsmartPendingHandles.length) {
@@ -152,6 +175,7 @@ window.SPT.OfficeCodeStudio = (() => {
         try { await openExternalFileHandle(h); } catch (_) {}
       }
     }
+    await consumeSharedFilesFromCache();
   }
 
   async function reload() {
