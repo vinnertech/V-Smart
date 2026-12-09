@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.7.2';
+const CACHE_VERSION = 'vsmart-v2.7.3';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -111,24 +111,21 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Navigation requests: Stale-while-revalidate for instant startup + background update
+  // Navigation requests: Network-first so GitHub Pages deployments apply immediately, fallback to cache offline
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(APP_SHELL_CACHE);
-        const cachedIndex = await cache.match('./index.html', { ignoreSearch: true });
-        const networkPromise = fetch(request)
-          .then((networkResp) => {
-            if (networkResp && networkResp.ok) {
-              cache.put('./index.html', networkResp.clone());
-            }
+        try {
+          const networkResp = await fetch(request, { cache: 'no-cache' });
+          if (networkResp && networkResp.ok) {
+            cache.put('./index.html', networkResp.clone());
             return networkResp;
-          })
-          .catch(() => null);
+          }
+        } catch (_) {}
 
+        const cachedIndex = await cache.match('./index.html', { ignoreSearch: true });
         if (cachedIndex) return cachedIndex;
-        const networkResp = await networkPromise;
-        if (networkResp) return networkResp;
         return new Response(
           '<!doctype html><html><body style="font-family:sans-serif;padding:2rem;text-align:center;"><h1>Offline</h1><p>V-SmartApp by VinnerTECH is offline and the app shell is not yet cached.</p></body></html>',
           { headers: { 'Content-Type': 'text/html; charset=utf-8' }, status: 503 }
