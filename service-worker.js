@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.9.2';
+const CACHE_VERSION = 'vsmart-v2.9.3';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 

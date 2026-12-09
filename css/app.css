@@ -1464,17 +1464,151 @@ body.is-offline .spt-offline-bar {
 
 .spt-sh-drag-handle {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
-  width: 12px;
-  height: 12px;
+  right: -6px;
+  bottom: -6px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: #059669;
+  background: #3b82f6;
   border: 2px solid #ffffff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   z-index: 9;
   cursor: crosshair;
   touch-action: none;
+}
+
+.spt-sh-drag-handle-tl {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #3b82f6;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  z-index: 9;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Word Mobile Floating Pill Bottom Toolbar (Reference Image 1) */
+.spt-mob-doc-pill-wrap {
+  flex-shrink: 0;
+  padding: 6px 10px 8px;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+}
+
+.spt-mob-doc-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  width: 100%;
+  max-width: 460px;
+  background: var(--spt-card-bg);
+  border: 1px solid var(--spt-border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+  gap: 2px;
+}
+
+.spt-mob-doc-pill button,
+.spt-mob-doc-pill label {
+  border: 0;
+  background: transparent;
+  color: var(--spt-text);
+  width: 36px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.98rem;
+  cursor: pointer;
+}
+
+.spt-mob-doc-pill button:active {
+  background: rgba(99, 102, 241, 0.16);
+}
+
+/* Google Sheets Android Bottom Formula Pill + Formatting Strip (Reference Image 3) */
+.spt-mob-fx-wrap {
+  flex-shrink: 0;
+  background: var(--spt-card-bg);
+  border-top: 1px solid var(--spt-border);
+  padding: 6px 10px 4px;
+}
+
+.spt-mob-fx-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--spt-bg);
+  border: 1px solid var(--spt-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.spt-mob-fx-pill input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.86rem;
+  color: var(--spt-text);
+}
+
+.spt-mob-sh-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  background: var(--spt-card-bg);
+}
+
+.spt-mob-sh-strip button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--spt-text);
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.spt-mob-sh-strip button.active {
+  background: rgba(16, 185, 129, 0.18);
+  color: #059669;
+  font-weight: 700;
+}
+
+/* VS Code Android Coding Symbol Key Bar (Reference Image 2) */
+.spt-vscode-mob-keys {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+}
+
+.spt-vscode-mob-keys button {
+  flex: 0 0 auto;
+  background: #21262d;
+  color: #e6edf3;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
 }
 
 .spt-sh-cell-input {
@@ -1526,11 +1660,18 @@ body.is-offline .spt-offline-bar {
   .spt-office-scroll-body {
     padding: 0;
   }
-  .spt-sh-drag-handle {
+  .spt-sh-drag-handle,
+  .spt-sh-drag-handle-tl {
     width: 16px;
     height: 16px;
+  }
+  .spt-sh-drag-handle {
     right: -7px;
     bottom: -7px;
+  }
+  .spt-sh-drag-handle-tl {
+    left: -7px;
+    top: -7px;
   }
   .spt-vscode-main {
     flex-direction: column;
