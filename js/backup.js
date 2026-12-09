@@ -43,7 +43,10 @@ window.SPT.Backup = (() => {
     erpBatches: 'ERP Pharmacy Batches',
     erpExpenses: 'ERP Expenses',
     erpKotOrders: 'ERP Restaurant KOTs',
-    erpServiceJobs: 'ERP Service Jobs'
+    erpServiceJobs: 'ERP Service Jobs',
+    workspaceFolders: 'Office & Code Folders',
+    workspaceFiles: 'Office & Code Files',
+    converterPrefs: 'Converter Studio Preferences'
   };
 
   async function exportFullJson() {

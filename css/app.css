@@ -1213,3 +1213,10 @@ body.is-offline .spt-offline-bar {
   font-weight: 600;
   min-height: 60px;
 }
+
+.spt-studio-hero {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #0ea5e9 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.22);
+}

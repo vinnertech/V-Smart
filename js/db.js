@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 7;
+  const DB_VERSION = 8;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -44,7 +44,10 @@ window.SPT.DB = (() => {
     ERP_BATCHES: 'erpBatches',
     ERP_EXPENSES: 'erpExpenses',
     ERP_KOTS: 'erpKotOrders',
-    ERP_JOBS: 'erpServiceJobs'
+    ERP_JOBS: 'erpServiceJobs',
+    WORKSPACE_FOLDERS: 'workspaceFolders',
+    WORKSPACE_FILES: 'workspaceFiles',
+    CONVERTER_PREFS: 'converterPrefs'
   };
 
   let dbInstance = null;
@@ -248,6 +251,19 @@ window.SPT.DB = (() => {
           { name: 'customerId', keyPath: 'customerId' },
           { name: 'status', keyPath: 'status' }
         ]);
+
+        // Converter Studio & Office/Code Workspace Stores (v8)
+        ensureStore(STORES.WORKSPACE_FOLDERS, 'id', [
+          { name: 'parentId', keyPath: 'parentId' },
+          { name: 'name', keyPath: 'name' }
+        ]);
+        ensureStore(STORES.WORKSPACE_FILES, 'id', [
+          { name: 'folderId', keyPath: 'folderId' },
+          { name: 'type', keyPath: 'type' },
+          { name: 'projectId', keyPath: 'projectId' },
+          { name: 'updatedAt', keyPath: 'updatedAt' }
+        ]);
+        ensureStore(STORES.CONVERTER_PREFS, 'key', []);
       };
 
       req.onsuccess = (event) => {

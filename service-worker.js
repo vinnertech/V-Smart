@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.7.3';
+const CACHE_VERSION = 'vsmart-v2.8.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -38,6 +38,16 @@ const APP_SHELL_ASSETS = [
   './js/erp/erp-ui.js',
   './data/aarti-data.js',
   './js/aarti.js',
+  './js/studio-core.js',
+  './js/converter-studio.js',
+  './js/office-studio.js',
+  './vendor/pdf-lib.min.js',
+  './vendor/jszip.min.js',
+  './vendor/mammoth.browser.min.js',
+  './vendor/marked.min.js',
+  './vendor/xlsx.full.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
   './js/dashboard.js',
   './js/backup.js',
   './js/pwa.js',
