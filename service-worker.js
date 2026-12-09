@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.9.9';
+const CACHE_VERSION = 'vsmart-v3.0.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -29,6 +29,7 @@ const APP_SHELL_ASSETS = [
   './js/calendar.js',
   './js/erp/erp-tax.js',
   './js/erp/erp-units.js',
+  './js/erp/erp-accounting.js',
   './js/erp/erp-store.js',
   './js/erp/erp-barcode.js',
   './js/erp/erp-csv.js',

@@ -26,6 +26,8 @@ window.SPT.ErpUi = (() => {
       ...(mode === 'restaurant' ? [{ id: 'kots', label: 'KOT Orders', icon: 'bi-cup-hot' }] : []),
       ...(mode === 'service' ? [{ id: 'jobs', label: 'Service Jobs', icon: 'bi-wrench-adjustable' }] : []),
       { id: 'invoices', label: 'Invoice History', icon: 'bi-receipt-cutoff' },
+      { id: 'quotations', label: 'Quotations / Estimates', icon: 'bi-file-earmark-text' },
+      { id: 'returns', label: 'Returns (CN/DN)', icon: 'bi-arrow-return-left' },
       { id: 'products', label: 'Products & Services', icon: 'bi-box-seam' },
       { id: 'barcodes', label: 'Barcode Labels', icon: 'bi-upc-scan' },
       { id: 'categories', label: 'Categories', icon: 'bi-tags' },
@@ -35,6 +37,7 @@ window.SPT.ErpUi = (() => {
       { id: 'purchases', label: 'Purchases', icon: 'bi-bag-plus' },
       { id: 'expenses', label: 'Expenses', icon: 'bi-wallet2' },
       { id: 'khata', label: 'Credit / Khata', icon: 'bi-journal-check' },
+      { id: 'accounting', label: 'Accounting & Books', icon: 'bi-bank' },
       { id: 'sales-reports', label: 'Sales Reports', icon: 'bi-bar-chart' },
       { id: 'gst-reports', label: 'GST Reports', icon: 'bi-percent' },
       { id: 'payment-reports', label: 'Payment Reports', icon: 'bi-credit-card' },
@@ -94,6 +97,8 @@ window.SPT.ErpUi = (() => {
       case 'kots': renderKotSection(body); break;
       case 'jobs': renderJobsSection(body); break;
       case 'invoices': renderInvoicesSection(body); break;
+      case 'quotations': renderQuotationsSection(body); break;
+      case 'returns': renderReturnsSection(body); break;
       case 'products': renderProductsSection(body); break;
       case 'barcodes': renderBarcodesSection(body); break;
       case 'categories': renderCategoriesSection(body); break;
@@ -103,6 +108,7 @@ window.SPT.ErpUi = (() => {
       case 'purchases': renderPurchasesSection(body); break;
       case 'expenses': renderExpensesSection(body); break;
       case 'khata': renderKhataSection(body); break;
+      case 'accounting': renderAccountingSection(body); break;
       case 'sales-reports': renderSalesReportsSection(body); break;
       case 'gst-reports': renderGstReportsSection(body); break;
       case 'payment-reports': renderPaymentReportsSection(body); break;
@@ -1002,26 +1008,89 @@ window.SPT.ErpUi = (() => {
     }));
   }
 
-  // ---- KHATA / CREDIT ----
+  // ---- KHATA / CREDIT & PARTY LEDGER ----
+  let activeKhataCustId = '';
+
   function renderKhataSection(body) {
-    const custs = ErpStore.getCustomers().filter((c) => (c.outstandingBalance || 0) > 0);
+    const custs = ErpStore.getCustomers();
+    const withDue = custs.filter((c) => (c.outstandingBalance || 0) > 0);
     const fmt = (n) => ErpStore.formatMoney(n);
+    const biz = ErpStore.getSettings().businessName || 'VinnerTECH Store';
+    const ledger = activeKhataCustId ? ErpStore.buildPartyLedger(activeKhataCustId, 'customer') : null;
+
     body.innerHTML = `
-      <div class="spt-card p-3">
-        <h5 class="fw-bold mb-2"><i class="bi bi-journal-check text-danger me-2"></i>Credit / Udhaar / Khata Ledger</h5>
-        <table class="table table-sm align-middle small mb-0">
-          <thead class="table-light"><tr><th>Customer</th><th>Mobile</th><th class="text-end">Outstanding</th><th>Action</th></tr></thead>
-          <tbody>${custs.length === 0 ? '<tr><td colspan="4" class="text-center text-success py-4">Zero pending customer credit!</td></tr>' : custs.map((c) => `
-            <tr>
-              <td class="fw-semibold">${Utils.escapeHtml(c.name)}</td>
-              <td>${Utils.escapeHtml(c.mobile || '-')}</td>
-              <td class="text-end text-danger fw-bold">${fmt(c.outstandingBalance)}</td>
-              <td><button type="button" class="btn btn-sm btn-success" data-kh-pay="${c.id}">Collect Payment</button></td>
-            </tr>
-          `).join('')}</tbody>
-        </table>
+      <div class="spt-card p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h5 class="fw-bold mb-0"><i class="bi bi-journal-check text-danger me-2"></i>Party Khata &amp; Credit Ledger</h5>
+          <span class="badge bg-danger-subtle text-danger">${withDue.length} Pending</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small mb-0">
+            <thead class="table-light"><tr><th>Customer</th><th>Mobile</th><th class="text-end">Outstanding</th><th>Actions</th></tr></thead>
+            <tbody>${custs.length === 0 ? '<tr><td colspan="4" class="text-center text-muted py-4">No customers yet.</td></tr>' : custs.map((c) => {
+              const due = Number(c.outstandingBalance || 0);
+              const waNum = String(c.whatsapp || c.mobile || '').replace(/\D/g, '');
+              const waText = encodeURIComponent(`Hello ${c.name}, gentle payment reminder from ${biz}. Outstanding balance: ${fmt(due)}. Thank you.`);
+              return `
+                <tr>
+                  <td class="fw-semibold">${Utils.escapeHtml(c.name)}</td>
+                  <td>${Utils.escapeHtml(c.mobile || '-')}</td>
+                  <td class="text-end ${due > 0 ? 'text-danger fw-bold' : 'text-success'}">${fmt(due)}</td>
+                  <td>
+                    <div class="d-flex flex-wrap gap-1">
+                      <button type="button" class="btn btn-sm btn-outline-primary" data-kh-ledger="${c.id}">Ledger</button>
+                      ${due > 0 ? `<button type="button" class="btn btn-sm btn-success" data-kh-pay="${c.id}">Collect</button>` : ''}
+                      ${due > 0 && waNum ? `<a class="btn btn-sm btn-outline-success" href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}</tbody>
+          </table>
+        </div>
       </div>
+
+      ${ledger ? `
+        <div class="spt-card p-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <h6 class="fw-bold mb-0">Ledger Statement: ${Utils.escapeHtml(ledger.party?.name || '')}</h6>
+              <small class="text-muted">Closing Balance: <strong class="${ledger.closingBalance > 0 ? 'text-danger' : 'text-success'}">${fmt(ledger.closingBalance)}</strong></small>
+            </div>
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="khExpLedgerCsv">Export CSV</button>
+              <button type="button" class="btn btn-sm btn-outline-dark" id="khCloseLedger">Close</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm small mb-0">
+              <thead class="table-light"><tr><th>Date</th><th>Voucher #</th><th>Type</th><th class="text-end">Debit</th><th class="text-end">Credit</th><th class="text-end">Running Bal</th></tr></thead>
+              <tbody>${ledger.rows.map((r) => `
+                <tr>
+                  <td>${Utils.escapeHtml(r.date || '-')}</td>
+                  <td class="font-monospace">${Utils.escapeHtml(r.voucherNo)}</td>
+                  <td>${Utils.escapeHtml(r.type)}</td>
+                  <td class="text-end">${r.debit ? fmt(r.debit) : '-'}</td>
+                  <td class="text-end">${r.credit ? fmt(r.credit) : '-'}</td>
+                  <td class="text-end fw-bold">${fmt(r.runningBalance)}</td>
+                </tr>
+              `).join('') || '<tr><td colspan="6" class="text-center text-muted">No ledger entries yet.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
     `;
+
+    body.querySelectorAll('[data-kh-ledger]').forEach((b) => b.addEventListener('click', () => {
+      activeKhataCustId = b.getAttribute('data-kh-ledger');
+      renderErpView();
+    }));
+    body.querySelector('#khCloseLedger')?.addEventListener('click', () => { activeKhataCustId = ''; renderErpView(); });
+    body.querySelector('#khExpLedgerCsv')?.addEventListener('click', () => {
+      if (!ledger) return;
+      const csv = Utils.toCsv(['Date', 'Voucher', 'Type', 'Debit', 'Credit', 'Balance'], ledger.rows.map((r) => [r.date || '', r.voucherNo, r.type, r.debit, r.credit, r.runningBalance]));
+      Utils.downloadFile(`khata-${(ledger.party?.name || 'party').replace(/\s+/g, '-').toLowerCase()}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+    });
     body.querySelectorAll('[data-kh-pay]').forEach((b) => {
       b.addEventListener('click', async () => {
         const c = custs.find((x) => x.id === b.getAttribute('data-kh-pay'));
@@ -1029,9 +1098,316 @@ window.SPT.ErpUi = (() => {
         const amt = Number(window.prompt(`Collect payment from ${c.name} (Due: ${c.outstandingBalance}):`, String(c.outstandingBalance)));
         if (Number.isNaN(amt) || amt <= 0) return;
         await ErpStore.recordAdditionalPayment({ customerId: c.id, amount: amt, method: 'Cash' });
-        Utils.showToast('Credit payment collected', 'success');
+        Utils.showToast('Credit payment collected & posted to ledger', 'success');
         renderErpView();
       });
+    });
+  }
+
+  // ---- QUOTATIONS / ESTIMATES + ONE-CLICK CONVERT TO INVOICE ----
+  function renderQuotationsSection(body) {
+    const quotes = ErpStore.getQuotations();
+    const custs = ErpStore.getCustomers();
+    const prods = ErpStore.getProducts();
+    const fmt = (n) => ErpStore.formatMoney(n);
+
+    body.innerHTML = `
+      <div class="spt-card p-3 mb-3">
+        <h5 class="fw-bold mb-3"><i class="bi bi-file-earmark-text text-primary me-2"></i>Create Quotation / Estimate</h5>
+        <div class="row g-2">
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">Customer</label>
+            <select class="form-select form-select-sm" id="qtnCustSel">
+              <option value="">Walk-in Customer</option>
+              ${custs.map((c) => `<option value="${c.id}">${Utils.escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">Product / Item</label>
+            <select class="form-select form-select-sm" id="qtnProdSel">
+              <option value="">-- Custom Item --</option>
+              ${prods.map((p) => `<option value="${p.id}" data-price="${p.sellingPrice}" data-gst="${p.gstRate}" data-unit="${p.unit}">${Utils.escapeHtml(p.name)} (${fmt(p.sellingPrice)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold">Qty</label>
+            <input type="number" step="0.01" class="form-control form-control-sm" id="qtnQty" value="1">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold">Rate (₹)</label>
+            <input type="number" step="0.01" class="form-control form-control-sm" id="qtnRate" value="0">
+          </div>
+          <div class="col-6 col-md-4">
+            <input type="text" class="form-control form-control-sm" id="qtnItemName" placeholder="Item / Service description">
+          </div>
+          <div class="col-3 col-md-2">
+            <input type="number" class="form-control form-control-sm" id="qtnGst" value="18" placeholder="GST %">
+          </div>
+          <div class="col-3 col-md-2">
+            <input type="date" class="form-control form-control-sm" id="qtnValid" title="Valid Until">
+          </div>
+          <div class="col-12 col-md-4 d-grid">
+            <button type="button" class="btn btn-sm btn-primary" id="qtnSaveBtn"><i class="bi bi-plus-circle me-1"></i>Save Quotation</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="spt-card p-3">
+        <h6 class="fw-bold mb-2">Saved Quotations &amp; Estimates (${quotes.length})</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small mb-0">
+            <thead class="table-light"><tr><th>Quote #</th><th>Date</th><th>Customer</th><th class="text-end">Total</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${quotes.length === 0 ? '<tr><td colspan="6" class="text-center text-muted py-3">No quotations yet.</td></tr>' : quotes.map((q) => `
+              <tr>
+                <td class="fw-semibold font-monospace">${Utils.escapeHtml(q.quoteNumber)}</td>
+                <td>${Utils.escapeHtml(q.date)}</td>
+                <td>${Utils.escapeHtml(q.customerSnapshot?.name || 'Walk-in')}</td>
+                <td class="text-end fw-bold">${fmt(q.grandTotal)}</td>
+                <td><span class="badge ${q.status === 'converted' ? 'bg-success' : 'bg-info'}">${Utils.escapeHtml(q.status)}</span></td>
+                <td>
+                  ${q.status !== 'converted' ? `<button type="button" class="btn btn-sm btn-success" data-qtn-conv="${q.id}">Convert to Invoice</button>` : '<span class="text-muted">Converted</span>'}
+                </td>
+              </tr>
+            `).join('')}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    body.querySelector('#qtnProdSel')?.addEventListener('change', (e) => {
+      const opt = e.target.selectedOptions?.[0];
+      if (!opt || !opt.value) return;
+      const p = prods.find((x) => x.id === opt.value);
+      if (!p) return;
+      body.querySelector('#qtnItemName').value = p.name;
+      body.querySelector('#qtnRate').value = p.sellingPrice;
+      body.querySelector('#qtnGst').value = p.gstRate;
+    });
+
+    body.querySelector('#qtnSaveBtn')?.addEventListener('click', async () => {
+      const cid = body.querySelector('#qtnCustSel').value;
+      const pid = body.querySelector('#qtnProdSel').value;
+      const p = prods.find((x) => x.id === pid);
+      const cust = custs.find((x) => x.id === cid);
+      const name = body.querySelector('#qtnItemName').value.trim() || p?.name || 'Item';
+      const qty = Number(body.querySelector('#qtnQty').value) || 1;
+      const unitPrice = Number(body.querySelector('#qtnRate').value) || 0;
+      const taxRate = Number(body.querySelector('#qtnGst').value) || 0;
+      await ErpStore.saveQuotation({
+        customerId: cid,
+        customerSnapshot: cust || { name: 'Walk-in Customer' },
+        validUntil: body.querySelector('#qtnValid').value,
+        items: [{ productId: pid, name, qty, unit: p?.unit || 'pcs', unitPrice, taxRate }]
+      });
+      Utils.showToast('Quotation saved', 'success');
+      renderErpView();
+    });
+
+    body.querySelectorAll('[data-qtn-conv]').forEach((b) => b.addEventListener('click', async () => {
+      try {
+        const inv = await ErpStore.convertQuotationToSale(b.getAttribute('data-qtn-conv'));
+        Utils.showToast(`Converted to Invoice ${inv.invoiceNumber}!`, 'success');
+        renderErpView();
+      } catch (err) {
+        Utils.showToast(err.message, 'danger');
+      }
+    }));
+  }
+
+  // ---- SALES & PURCHASE RETURNS (CREDIT / DEBIT NOTES) ----
+  function renderReturnsSection(body) {
+    const rets = ErpStore.getReturns();
+    const prods = ErpStore.getProducts();
+    const custs = ErpStore.getCustomers();
+    const fmt = (n) => ErpStore.formatMoney(n);
+
+    body.innerHTML = `
+      <div class="spt-card p-3 mb-3">
+        <h5 class="fw-bold mb-3"><i class="bi bi-arrow-return-left text-warning me-2"></i>Sales Return (Credit Note) / Purchase Return (Debit Note)</h5>
+        <div class="row g-2">
+          <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold">Return Type</label>
+            <select class="form-select form-select-sm" id="retTypeSel">
+              <option value="sales_return">Sales Return (Credit Note)</option>
+              <option value="purchase_return">Purchase Return (Debit Note)</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold">Party</label>
+            <select class="form-select form-select-sm" id="retPartySel">
+              <option value="">Walk-in / Cash</option>
+              ${custs.map((c) => `<option value="${c.id}">${Utils.escapeHtml(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">Product</label>
+            <select class="form-select form-select-sm" id="retProdSel">
+              ${prods.map((p) => `<option value="${p.id}">${Utils.escapeHtml(p.name)} (${fmt(p.sellingPrice)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-4 col-md-1">
+            <label class="form-label small fw-semibold">Qty</label>
+            <input type="number" step="0.01" class="form-control form-control-sm" id="retQty" value="1">
+          </div>
+          <div class="col-4 col-md-2">
+            <label class="form-label small fw-semibold">Refund Mode</label>
+            <select class="form-select form-select-sm" id="retModeSel">
+              <option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Bank">Bank</option><option value="Credit">Party Credit</option>
+            </select>
+          </div>
+          <div class="col-8 col-md-9">
+            <input type="text" class="form-control form-control-sm" id="retReason" placeholder="Reason for return (optional)">
+          </div>
+          <div class="col-4 col-md-3 d-grid">
+            <button type="button" class="btn btn-sm btn-warning fw-semibold" id="retSaveBtn">Record Return</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="spt-card p-3">
+        <h6 class="fw-bold mb-2">Credit &amp; Debit Notes (${rets.length})</h6>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small mb-0">
+            <thead class="table-light"><tr><th>Note #</th><th>Date</th><th>Type</th><th>Party</th><th class="text-end">Amount</th><th>Reason</th></tr></thead>
+            <tbody>${rets.length === 0 ? '<tr><td colspan="6" class="text-center text-muted py-3">No returns recorded yet.</td></tr>' : rets.map((r) => `
+              <tr>
+                <td class="font-monospace fw-semibold">${Utils.escapeHtml(r.returnNumber)}</td>
+                <td>${Utils.escapeHtml(r.date)}</td>
+                <td><span class="badge ${r.returnType === 'sales_return' ? 'bg-info' : 'bg-secondary'}">${r.returnType === 'sales_return' ? 'Credit Note' : 'Debit Note'}</span></td>
+                <td>${Utils.escapeHtml(r.partyName)}</td>
+                <td class="text-end fw-bold">${fmt(r.grandTotal)}</td>
+                <td>${Utils.escapeHtml(r.reason || '-')}</td>
+              </tr>
+            `).join('')}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    body.querySelector('#retSaveBtn')?.addEventListener('click', async () => {
+      const pid = body.querySelector('#retProdSel').value;
+      const p = prods.find((x) => x.id === pid);
+      if (!p) { Utils.showToast('Add a product first', 'warning'); return; }
+      const partyId = body.querySelector('#retPartySel').value;
+      const party = custs.find((x) => x.id === partyId);
+      const qty = Number(body.querySelector('#retQty').value) || 1;
+      const returnType = body.querySelector('#retTypeSel').value;
+      await ErpStore.createReturn({
+        returnType,
+        partyId,
+        partyName: party?.name || 'Walk-in / Cash',
+        refundMode: body.querySelector('#retModeSel').value,
+        reason: body.querySelector('#retReason').value.trim(),
+        items: [{
+          productId: p.id,
+          name: p.name,
+          qty,
+          unit: p.unit,
+          unitPrice: returnType === 'sales_return' ? p.sellingPrice : p.purchasePrice,
+          taxRate: p.gstRate
+        }]
+      });
+      Utils.showToast('Return recorded & stock/accounting updated!', 'success');
+      renderErpView();
+    });
+  }
+
+  // ---- DOUBLE-ENTRY ACCOUNTING & FINANCIAL STATEMENTS ----
+  let accSubTab = 'pnl';
+  let accBookId = 'acc_cash';
+
+  function renderAccountingSection(body) {
+    const Acc = window.SPT.ErpAccounting;
+    if (!Acc) { body.innerHTML = '<div class="alert alert-warning">Accounting engine loading...</div>'; return; }
+    const fmt = (n) => ErpStore.formatMoney(n);
+    const cb = Acc.getCashBankSummary();
+    const tb = Acc.buildTrialBalance();
+    const pnl = Acc.buildProfitAndLoss();
+    const bs = Acc.buildBalanceSheet();
+    const book = Acc.buildCashBankBook({ accountId: accBookId });
+    const recAge = Acc.buildAgeingReport(ErpStore.getInvoices());
+
+    body.innerHTML = `
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3"><div class="spt-card p-3"><div class="small text-muted">Cash in Hand</div><div class="fs-5 fw-bold text-success">${fmt(cb.cash)}</div></div></div>
+        <div class="col-6 col-md-3"><div class="spt-card p-3"><div class="small text-muted">Bank Balance</div><div class="fs-5 fw-bold text-primary">${fmt(cb.bank)}</div></div></div>
+        <div class="col-6 col-md-3"><div class="spt-card p-3"><div class="small text-muted">UPI Balance</div><div class="fs-5 fw-bold text-info">${fmt(cb.upi)}</div></div></div>
+        <div class="col-6 col-md-3"><div class="spt-card p-3"><div class="small text-muted">Net Profit (P&amp;L)</div><div class="fs-5 fw-bold ${pnl.netProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(pnl.netProfit)}</div></div></div>
+      </div>
+
+      <div class="spt-card p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div class="btn-group btn-group-sm flex-wrap">
+            <button type="button" class="btn ${accSubTab === 'pnl' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="pnl">P&amp;L</button>
+            <button type="button" class="btn ${accSubTab === 'tb' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="tb">Trial Balance</button>
+            <button type="button" class="btn ${accSubTab === 'bs' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="bs">Balance Sheet</button>
+            <button type="button" class="btn ${accSubTab === 'cashbook' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="cashbook">Cash/Bank Book</button>
+            <button type="button" class="btn ${accSubTab === 'ageing' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="ageing">Ageing</button>
+            <button type="button" class="btn ${accSubTab === 'journals' ? 'btn-primary' : 'btn-outline-secondary'}" data-acctab="journals">Day Book (${Acc.getJournals().length})</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-success" id="accExpXlsxBtn"><i class="bi bi-file-earmark-excel me-1"></i>Export Accounting .XLSX</button>
+        </div>
+
+        ${accSubTab === 'pnl' ? `
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <h6 class="fw-bold text-success">Income (${fmt(pnl.totalIncome)})</h6>
+              <table class="table table-sm small"><tbody>${pnl.incomeRows.map((r) => `<tr><td>${Utils.escapeHtml(r.name)}</td><td class="text-end fw-semibold">${fmt(r.amount)}</td></tr>`).join('') || '<tr><td class="text-muted">No income entries</td></tr>'}</tbody></table>
+            </div>
+            <div class="col-12 col-md-6">
+              <h6 class="fw-bold text-danger">Expenses (${fmt(pnl.totalExpense)})</h6>
+              <table class="table table-sm small"><tbody>${pnl.expenseRows.map((r) => `<tr><td>${Utils.escapeHtml(r.name)}</td><td class="text-end fw-semibold">${fmt(r.amount)}</td></tr>`).join('') || '<tr><td class="text-muted">No expense entries</td></tr>'}</tbody></table>
+            </div>
+          </div>
+        ` : accSubTab === 'tb' ? `
+          <div class="mb-2"><span class="badge ${tb.isBalanced ? 'bg-success' : 'bg-danger'}">${tb.isBalanced ? 'Balanced: Debit = Credit' : 'Unbalanced'}</span></div>
+          <table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Code</th><th>Account</th><th class="text-end">Debit</th><th class="text-end">Credit</th></tr></thead>
+            <tbody>${tb.rows.map((r) => `<tr><td>${r.code}</td><td>${Utils.escapeHtml(r.name)}</td><td class="text-end">${r.debit ? fmt(r.debit) : '-'}</td><td class="text-end">${r.credit ? fmt(r.credit) : '-'}</td></tr>`).join('')}</tbody>
+            <tfoot class="table-light fw-bold"><tr><td colspan="2">Total</td><td class="text-end">${fmt(tb.totalDebit)}</td><td class="text-end">${fmt(tb.totalCredit)}</td></tr></tfoot>
+          </table>
+        ` : accSubTab === 'bs' ? `
+          <div class="row g-3">
+            <div class="col-12 col-md-6"><h6 class="fw-bold">Assets (${fmt(bs.totalAssets)})</h6><table class="table table-sm small"><tbody>${bs.assetRows.map((r) => `<tr><td>${Utils.escapeHtml(r.name)}</td><td class="text-end">${fmt(r.amount)}</td></tr>`).join('')}</tbody></table></div>
+            <div class="col-12 col-md-6"><h6 class="fw-bold">Liabilities &amp; Equity (${fmt(bs.totalLiabilitiesAndEquity)})</h6><table class="table table-sm small"><tbody>${[...bs.liabilityRows, ...bs.equityRows].map((r) => `<tr><td>${Utils.escapeHtml(r.name)}</td><td class="text-end">${fmt(r.amount)}</td></tr>`).join('')}</tbody></table></div>
+          </div>
+        ` : accSubTab === 'cashbook' ? `
+          <div class="d-flex gap-2 mb-2">
+            <select class="form-select form-select-sm w-auto" id="accBookSel">
+              <option value="acc_cash" ${accBookId === 'acc_cash' ? 'selected' : ''}>Cash in Hand</option>
+              <option value="acc_bank" ${accBookId === 'acc_bank' ? 'selected' : ''}>Bank Account</option>
+              <option value="acc_upi" ${accBookId === 'acc_upi' ? 'selected' : ''}>UPI Account</option>
+            </select>
+            <span class="badge bg-primary align-self-center">Closing: ${fmt(book.closingBalance)}</span>
+          </div>
+          <div class="table-responsive"><table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="text-end">In (Dr)</th><th class="text-end">Out (Cr)</th><th class="text-end">Balance</th></tr></thead>
+            <tbody>${book.entries.map((e) => `<tr><td>${e.date}</td><td class="font-monospace">${Utils.escapeHtml(e.voucherNo)}</td><td>${Utils.escapeHtml(e.narration)}</td><td class="text-end text-success">${e.debit ? fmt(e.debit) : '-'}</td><td class="text-end text-danger">${e.credit ? fmt(e.credit) : '-'}</td><td class="text-end fw-bold">${fmt(e.balance)}</td></tr>`).join('') || '<tr><td colspan="6" class="text-center text-muted">No entries</td></tr>'}</tbody>
+          </table></div>
+        ` : accSubTab === 'ageing' ? `
+          <div class="row g-2 mb-2">
+            ${Object.entries(recAge.buckets).map(([b, v]) => `<div class="col-6 col-md-3"><div class="p-2 border rounded small"><strong>${b} Days:</strong> ${fmt(v)}</div></div>`).join('')}
+          </div>
+          <table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Invoice</th><th>Party</th><th>Due Date</th><th>Age</th><th class="text-end">Pending</th></tr></thead>
+            <tbody>${recAge.rows.map((r) => `<tr><td class="font-monospace">${Utils.escapeHtml(r.number)}</td><td>${Utils.escapeHtml(r.party)}</td><td>${r.dueDate}</td><td>${r.days}d (${r.bucket})</td><td class="text-end fw-bold text-danger">${fmt(r.pending)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted">Zero overdue receivables</td></tr>'}</tbody>
+          </table>
+        ` : `
+          <div class="table-responsive"><table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Date</th><th>Type</th><th>Voucher #</th><th>Narration</th><th class="text-end">Amount</th></tr></thead>
+            <tbody>${Acc.getJournals().map((j) => `<tr><td>${j.date}</td><td><span class="badge bg-secondary">${Utils.escapeHtml(j.voucherType)}</span></td><td class="font-monospace">${Utils.escapeHtml(j.voucherNo)}</td><td>${Utils.escapeHtml(j.narration)}</td><td class="text-end fw-bold">${fmt(j.totalAmount)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted">No journal entries yet</td></tr>'}</tbody>
+          </table></div>
+        `}
+      </div>
+    `;
+
+    body.querySelectorAll('[data-acctab]').forEach((b) => b.addEventListener('click', () => { accSubTab = b.getAttribute('data-acctab'); renderErpView(); }));
+    body.querySelector('#accBookSel')?.addEventListener('change', (e) => { accBookId = e.target.value; renderErpView(); });
+    body.querySelector('#accExpXlsxBtn')?.addEventListener('click', async () => {
+      const XLSX = window.SPT.StudioCore ? await window.SPT.StudioCore.loadXLSX() : window.XLSX;
+      if (!XLSX) { Utils.showToast('SheetJS not loaded', 'warning'); return; }
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Code', 'Account', 'Debit', 'Credit'], ...tb.rows.map((r) => [r.code, r.name, r.debit, r.credit]), ['', 'TOTAL', tb.totalDebit, tb.totalCredit]]), 'Trial Balance');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Type', 'Account', 'Amount'], ...pnl.incomeRows.map((r) => ['Income', r.name, r.amount]), ...pnl.expenseRows.map((r) => ['Expense', r.name, r.amount]), ['Net Profit', '', pnl.netProfit]]), 'Profit & Loss');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Date', 'Type', 'Voucher #', 'Narration', 'Amount'], ...Acc.getJournals().map((j) => [j.date, j.voucherType, j.voucherNo, j.narration, j.totalAmount])]), 'Day Book');
+      XLSX.writeFile(wb, 'vsmart-accounting-reports.xlsx');
+      Utils.showToast('Exported Accounting Reports (.xlsx)', 'success');
     });
   }
 

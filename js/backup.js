@@ -44,6 +44,12 @@ window.SPT.Backup = (() => {
     erpExpenses: 'ERP Expenses',
     erpKotOrders: 'ERP Restaurant KOTs',
     erpServiceJobs: 'ERP Service Jobs',
+    erpAccounts: 'ERP Chart of Accounts',
+    erpJournalEntries: 'ERP Journal Entries',
+    erpQuotations: 'ERP Quotations & Estimates',
+    erpReturns: 'ERP Sales & Purchase Returns',
+    erpPaymentAllocations: 'ERP Payment Allocations',
+    erpAuditLogs: 'ERP Audit Logs',
     workspaceFolders: 'Office & Code Folders',
     workspaceFiles: 'Office & Code Files',
     converterPrefs: 'Converter Studio Preferences'

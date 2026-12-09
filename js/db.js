@@ -8,7 +8,7 @@ window.SPT.DB = (() => {
   'use strict';
 
   const DB_NAME = 'SmartProductivityToolkitDB';
-  const DB_VERSION = 8;
+  const DB_VERSION = 9;
 
   const STORES = {
     CALCULATIONS: 'calculations',
@@ -45,6 +45,12 @@ window.SPT.DB = (() => {
     ERP_EXPENSES: 'erpExpenses',
     ERP_KOTS: 'erpKotOrders',
     ERP_JOBS: 'erpServiceJobs',
+    ERP_ACCOUNTS: 'erpAccounts',
+    ERP_JOURNAL_ENTRIES: 'erpJournalEntries',
+    ERP_QUOTATIONS: 'erpQuotations',
+    ERP_RETURNS: 'erpReturns',
+    ERP_ALLOCATIONS: 'erpPaymentAllocations',
+    ERP_AUDIT_LOGS: 'erpAuditLogs',
     WORKSPACE_FOLDERS: 'workspaceFolders',
     WORKSPACE_FILES: 'workspaceFiles',
     CONVERTER_PREFS: 'converterPrefs'
@@ -264,6 +270,39 @@ window.SPT.DB = (() => {
           { name: 'updatedAt', keyPath: 'updatedAt' }
         ]);
         ensureStore(STORES.CONVERTER_PREFS, 'key', []);
+
+        // Advanced Double-Entry Accounting, Quotations, Returns, Allocations & Audit Logs (v9)
+        ensureStore(STORES.ERP_ACCOUNTS, 'id', [
+          { name: 'code', keyPath: 'code' },
+          { name: 'type', keyPath: 'type' }
+        ]);
+        ensureStore(STORES.ERP_JOURNAL_ENTRIES, 'id', [
+          { name: 'date', keyPath: 'date' },
+          { name: 'voucherType', keyPath: 'voucherType' },
+          { name: 'refId', keyPath: 'refId' },
+          { name: 'status', keyPath: 'status' }
+        ]);
+        ensureStore(STORES.ERP_QUOTATIONS, 'id', [
+          { name: 'date', keyPath: 'date' },
+          { name: 'customerId', keyPath: 'customerId' },
+          { name: 'status', keyPath: 'status' }
+        ]);
+        ensureStore(STORES.ERP_RETURNS, 'id', [
+          { name: 'date', keyPath: 'date' },
+          { name: 'returnType', keyPath: 'returnType' },
+          { name: 'partyId', keyPath: 'partyId' },
+          { name: 'refId', keyPath: 'refId' }
+        ]);
+        ensureStore(STORES.ERP_ALLOCATIONS, 'id', [
+          { name: 'paymentId', keyPath: 'paymentId' },
+          { name: 'invoiceId', keyPath: 'invoiceId' },
+          { name: 'partyId', keyPath: 'partyId' }
+        ]);
+        ensureStore(STORES.ERP_AUDIT_LOGS, 'id', [
+          { name: 'timestamp', keyPath: 'timestamp' },
+          { name: 'entityType', keyPath: 'entityType' },
+          { name: 'entityId', keyPath: 'entityId' }
+        ]);
       };
 
       req.onsuccess = (event) => {

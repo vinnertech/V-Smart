@@ -113,14 +113,31 @@ window.SPT.ErpStore = (() => {
   let expenses = [];
   let kots = [];
   let jobs = [];
+  let quotations = [];
+  let returns = [];
+  let auditLogs = [];
+
+  async function logAudit(entityType, entityId, action, details = '') {
+    try {
+      await DB.put(DB.STORES.ERP_AUDIT_LOGS, {
+        id: Utils.generateId('eaud'),
+        timestamp: Date.now(),
+        entityType,
+        entityId,
+        action,
+        details
+      });
+    } catch (_) {}
+  }
 
   async function init() {
+    if (window.SPT.ErpAccounting?.init) await window.SPT.ErpAccounting.init();
     await reload();
   }
 
   async function reload() {
     const [
-      savedSet, cats, prods, custs, sups, invs, pays, purchs, movs, bats, exps, kotList, jobList
+      savedSet, cats, prods, custs, sups, invs, pays, purchs, movs, bats, exps, kotList, jobList, quoteList, retList, audList
     ] = await Promise.all([
       DB.get(DB.STORES.ERP_SETTINGS, 'primary'),
       DB.getAll(DB.STORES.ERP_CATEGORIES),
@@ -134,7 +151,10 @@ window.SPT.ErpStore = (() => {
       DB.getAll(DB.STORES.ERP_BATCHES),
       DB.getAll(DB.STORES.ERP_EXPENSES),
       DB.getAll(DB.STORES.ERP_KOTS),
-      DB.getAll(DB.STORES.ERP_JOBS)
+      DB.getAll(DB.STORES.ERP_JOBS),
+      DB.getAll(DB.STORES.ERP_QUOTATIONS).catch(() => []),
+      DB.getAll(DB.STORES.ERP_RETURNS).catch(() => []),
+      DB.getAll(DB.STORES.ERP_AUDIT_LOGS).catch(() => [])
     ]);
 
     settings = {
@@ -156,6 +176,10 @@ window.SPT.ErpStore = (() => {
     expenses = exps.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     kots = kotList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     jobs = jobList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    quotations = (quoteList || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    returns = (retList || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    auditLogs = (audList || []).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    if (window.SPT.ErpAccounting?.reload) await window.SPT.ErpAccounting.reload();
   }
 
   function getSettings() { return settings; }
@@ -672,6 +696,10 @@ window.SPT.ErpStore = (() => {
       tx.objectStore(DB.STORES.ERP_SETTINGS).put(updatedSettings);
     });
 
+    if (window.SPT.ErpAccounting?.postSaleInvoice) {
+      try { await window.SPT.ErpAccounting.postSaleInvoice(invoiceRecord); } catch (_) {}
+    }
+    await logAudit('invoice', invoiceRecord.id, 'created', `${invoiceRecord.invoiceNumber} ₹${invoiceRecord.grandTotal}`);
     await reload();
     return invoiceRecord;
   }
@@ -735,6 +763,20 @@ window.SPT.ErpStore = (() => {
       if (custToUpdate) tx.objectStore(DB.STORES.ERP_CUSTOMERS).put(custToUpdate);
     });
 
+    if (window.SPT.ErpAccounting?.postPayment) {
+      try {
+        await window.SPT.ErpAccounting.postPayment({
+          id: payRec.id,
+          type: 'in',
+          date: payRec.date,
+          mode: payRec.method,
+          amount: payRec.amount,
+          reference: payRec.reference || payRec.invoiceNumber,
+          partyName: payRec.customerName
+        });
+      } catch (_) {}
+    }
+    await logAudit('payment', payRec.id, 'receipt', `₹${payRec.amount} (${payRec.method})`);
     await reload();
     return payRec;
   }
@@ -795,6 +837,10 @@ window.SPT.ErpStore = (() => {
       if (custUpdate) tx.objectStore(DB.STORES.ERP_CUSTOMERS).put(custUpdate);
     });
 
+    if (window.SPT.ErpAccounting?.reverseByRef) {
+      try { await window.SPT.ErpAccounting.reverseByRef(inv.id, reason); } catch (_) {}
+    }
+    await logAudit('invoice', inv.id, 'cancelled', `${inv.invoiceNumber}: ${reason}`);
     await reload();
     return updatedInv;
   }
@@ -902,6 +948,10 @@ window.SPT.ErpStore = (() => {
       if (supUpdate) tx.objectStore(DB.STORES.ERP_SUPPLIERS).put(supUpdate);
     });
 
+    if (window.SPT.ErpAccounting?.postPurchaseBill) {
+      try { await window.SPT.ErpAccounting.postPurchaseBill(purchaseRec); } catch (_) {}
+    }
+    await logAudit('purchase', purchaseRec.id, 'created', `${purchaseRec.billNumber || purchaseRec.purchaseNumber} ₹${purchaseRec.grandTotal}`);
     await reload();
     return purchaseRec;
   }
@@ -952,6 +1002,10 @@ window.SPT.ErpStore = (() => {
     };
     if (rec.amount <= 0) throw new Error('Expense amount must be greater than 0');
     await DB.put(DB.STORES.ERP_EXPENSES, rec);
+    if (window.SPT.ErpAccounting?.postExpense) {
+      try { await window.SPT.ErpAccounting.postExpense(rec); } catch (_) {}
+    }
+    await logAudit('expense', rec.id, 'created', `${rec.category} ₹${rec.amount}`);
     await reload();
     return rec;
   }
@@ -1036,6 +1090,182 @@ window.SPT.ErpStore = (() => {
     await reload();
   }
 
+  // ---- Quotations / Estimates + One-Click Convert to Invoice ----
+  async function saveQuotation(payload) {
+    const now = Date.now();
+    const taxMode = settings.taxMode;
+    const calc = ErpTax.calculateInvoice(payload.items || [], {
+      taxMode,
+      businessState: settings.state,
+      placeOfSupply: payload.placeOfSupply || settings.state,
+      invoiceDiscountType: payload.invoiceDiscountType || 'flat',
+      invoiceDiscountValue: payload.invoiceDiscountValue || 0,
+      enableRoundOff: settings.enableRoundOff
+    });
+    const rec = {
+      id: payload.id || Utils.generateId('equote'),
+      quoteNumber: payload.quoteNumber || `QTN-${String(quotations.length + 1).padStart(4, '0')}`,
+      date: payload.date || new Date().toISOString().slice(0, 10),
+      validUntil: payload.validUntil || '',
+      customerId: payload.customerId || '',
+      customerSnapshot: payload.customerSnapshot || { name: 'Walk-in Customer' },
+      placeOfSupply: payload.placeOfSupply || settings.state,
+      items: calc.items,
+      taxableValue: calc.taxableValue,
+      cgstTotal: calc.cgstTotal,
+      sgstTotal: calc.sgstTotal,
+      igstTotal: calc.igstTotal,
+      taxTotal: calc.taxTotal,
+      grandTotal: calc.grandTotal,
+      notes: payload.notes || '',
+      status: payload.status || 'open',
+      convertedInvoiceId: payload.convertedInvoiceId || '',
+      createdAt: payload.createdAt || now,
+      updatedAt: now
+    };
+    await DB.put(DB.STORES.ERP_QUOTATIONS, rec);
+    await logAudit('quotation', rec.id, 'saved', `${rec.quoteNumber} ₹${rec.grandTotal}`);
+    await reload();
+    return rec;
+  }
+
+  async function convertQuotationToSale(quoteId, { paidAmount = null, paymentMethod = 'Cash' } = {}) {
+    const q = quotations.find((x) => x.id === quoteId);
+    if (!q) throw new Error('Quotation not found');
+    if (q.status === 'converted' && q.convertedInvoiceId) {
+      throw new Error('Quotation is already converted to an invoice.');
+    }
+    const payAmt = paidAmount === null ? q.grandTotal : Number(paidAmount) || 0;
+    const inv = await completeSale({
+      customerId: q.customerId,
+      customerSnapshot: q.customerSnapshot,
+      placeOfSupply: q.placeOfSupply,
+      items: q.items,
+      splitPayments: payAmt > 0 ? [{ method: paymentMethod, amount: payAmt }] : [],
+      notes: `Converted from Quotation ${q.quoteNumber}${q.notes ? ` • ${q.notes}` : ''}`,
+      modeMeta: { quotationId: q.id, quoteNumber: q.quoteNumber }
+    });
+    await DB.put(DB.STORES.ERP_QUOTATIONS, { ...q, status: 'converted', convertedInvoiceId: inv.id, updatedAt: Date.now() });
+    await reload();
+    return inv;
+  }
+
+  // ---- Sales Return (Credit Note) & Purchase Return (Debit Note) ----
+  async function createReturn({ returnType = 'sales_return', refId = '', partyId = '', partyName = '', date = new Date().toISOString().slice(0, 10), items = [], refundMode = 'Cash', reason = '' }) {
+    if (!items.length) throw new Error('Add at least one item to process a return.');
+    const now = Date.now();
+    const calc = ErpTax.calculateInvoice(items, {
+      taxMode: settings.taxMode,
+      businessState: settings.state,
+      placeOfSupply: settings.state,
+      enableRoundOff: settings.enableRoundOff
+    });
+    const prefix = returnType === 'sales_return' ? 'CN' : 'DN';
+    const retRec = {
+      id: Utils.generateId('eret'),
+      returnNumber: `${prefix}-${String(returns.length + 1).padStart(4, '0')}`,
+      returnType,
+      refId,
+      partyId,
+      partyName: partyName || 'Party',
+      date,
+      items: calc.items,
+      taxableValue: calc.taxableValue,
+      cgstTotal: calc.cgstTotal,
+      sgstTotal: calc.sgstTotal,
+      igstTotal: calc.igstTotal,
+      taxTotal: calc.taxTotal,
+      grandTotal: calc.grandTotal,
+      refundMode,
+      reason,
+      createdAt: now
+    };
+
+    const prodUpdates = [];
+    const movRecords = [];
+    for (const line of calc.items) {
+      if (!line.productId) continue;
+      const prod = products.find((p) => p.id === line.productId);
+      if (prod && prod.trackStock) {
+        const delta = returnType === 'sales_return' ? Number(line.qty || 0) : -Number(line.qty || 0);
+        const prev = Number(prod.currentStock || 0);
+        const next = ErpTax.round2(prev + delta);
+        prodUpdates.push({ ...prod, currentStock: next, updatedAt: now });
+        movRecords.push({
+          id: Utils.generateId('emov'),
+          productId: prod.id,
+          productName: prod.name,
+          type: returnType,
+          qtyChange: delta,
+          prevQty: prev,
+          newQty: next,
+          referenceId: retRec.id,
+          reason: `${returnType === 'sales_return' ? 'Sales Return' : 'Purchase Return'}: ${reason || retRec.returnNumber}`,
+          notes: retRec.returnNumber,
+          createdAt: now
+        });
+      }
+    }
+
+    await DB.runTransaction([DB.STORES.ERP_RETURNS, DB.STORES.ERP_PRODUCTS, DB.STORES.ERP_MOVEMENTS], 'readwrite', (tx) => {
+      tx.objectStore(DB.STORES.ERP_RETURNS).put(retRec);
+      const ps = tx.objectStore(DB.STORES.ERP_PRODUCTS);
+      prodUpdates.forEach((p) => ps.put(p));
+      const ms = tx.objectStore(DB.STORES.ERP_MOVEMENTS);
+      movRecords.forEach((m) => ms.put(m));
+    });
+
+    if (window.SPT.ErpAccounting?.postReturn) {
+      try { await window.SPT.ErpAccounting.postReturn(retRec); } catch (_) {}
+    }
+    await logAudit('return', retRec.id, returnType, `${retRec.returnNumber} ₹${retRec.grandTotal}`);
+    await reload();
+    return retRec;
+  }
+
+  // ---- Chronological Party Ledger / Khata Statement ----
+  function buildPartyLedger(partyId, partyKind = 'customer') {
+    const isCust = partyKind === 'customer';
+    const party = (isCust ? customers : suppliers).find((p) => p.id === partyId);
+    const opening = Number(party?.openingBalance || 0);
+    const entries = [];
+    if (opening !== 0) {
+      entries.push({
+        date: '',
+        voucherNo: 'OPENING',
+        type: 'Opening Balance',
+        debit: opening > 0 ? opening : 0,
+        credit: opening < 0 ? Math.abs(opening) : 0,
+        status: '-'
+      });
+    }
+    if (isCust) {
+      invoices.filter((i) => i.customerId === partyId && i.status !== 'draft' && i.status !== 'cancelled').forEach((i) => {
+        entries.push({ date: i.date, voucherNo: i.invoiceNumber, type: 'Sales Invoice', debit: i.grandTotal, credit: 0, status: i.paymentStatus, createdAt: i.createdAt });
+      });
+      payments.filter((p) => p.customerId === partyId).forEach((p) => {
+        entries.push({ date: p.date, voucherNo: p.reference || p.invoiceNumber || 'RCPT', type: `Payment In (${p.method})`, debit: 0, credit: p.amount, status: 'Received', createdAt: p.createdAt });
+      });
+      returns.filter((r) => r.partyId === partyId && r.returnType === 'sales_return').forEach((r) => {
+        entries.push({ date: r.date, voucherNo: r.returnNumber, type: 'Credit Note', debit: 0, credit: r.grandTotal, status: 'Returned', createdAt: r.createdAt });
+      });
+    } else {
+      purchases.filter((p) => p.supplierId === partyId).forEach((p) => {
+        entries.push({ date: p.date, voucherNo: p.billNumber || p.purchaseNumber, type: 'Purchase Bill', debit: 0, credit: p.grandTotal, status: p.paymentStatus || 'Recorded', createdAt: p.createdAt });
+      });
+      returns.filter((r) => r.partyId === partyId && r.returnType === 'purchase_return').forEach((r) => {
+        entries.push({ date: r.date, voucherNo: r.returnNumber, type: 'Debit Note', debit: r.grandTotal, credit: 0, status: 'Returned', createdAt: r.createdAt });
+      });
+    }
+    entries.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.createdAt || 0) - (b.createdAt || 0));
+    let running = 0;
+    const rows = entries.map((e) => {
+      running = ErpTax.round2(running + (Number(e.debit) || 0) - (Number(e.credit) || 0));
+      return { ...e, runningBalance: running };
+    });
+    return { party, rows, closingBalance: running };
+  }
+
   return {
     BUSINESS_MODES,
     SUPPORTED_UNITS,
@@ -1073,6 +1303,13 @@ window.SPT.ErpStore = (() => {
     saveKotOrder,
     getJobs: () => jobs,
     saveServiceJob,
+    getQuotations: () => quotations,
+    saveQuotation,
+    convertQuotationToSale,
+    getReturns: () => returns,
+    createReturn,
+    getAuditLogs: () => auditLogs,
+    buildPartyLedger,
     completeSale,
     saveDraftInvoice,
     deleteDraftInvoice,
