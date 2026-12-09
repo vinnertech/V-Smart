@@ -20,10 +20,14 @@ window.SPT.WhatsApp = (() => {
   let activeListId = null;
   let selectedTemplateId = '';
   let defaultCountryCode = '91';
-  let recSearch = '';
-  let recFilter = 'all';
+  let waSubTab = 'send'; // 'send' | 'templates'
   let selectedRecIds = new Set();
-  let activeStepIndex = 0;
+
+  const WA_COUNTRY_CODES = [
+    { c: '91', l: '+91 (India)' }, { c: '1', l: '+1 (US/CA)' }, { c: '44', l: '+44 (UK)' },
+    { c: '971', l: '+971 (UAE)' }, { c: '61', l: '+61 (AU)' }, { c: '65', l: '+65 (SG)' },
+    { c: '49', l: '+49 (DE)' }, { c: '33', l: '+33 (FR)' }, { c: '81', l: '+81 (JP)' }
+  ];
 
   const WA_STARTER_PRESETS = [
     {
@@ -436,267 +440,192 @@ window.SPT.WhatsApp = (() => {
     if (!container) return;
 
     const currentList = listsCache.find((l) => l.id === activeListId) || null;
-    const listRecords = currentList ? recordsCache.filter((r) => r.listId === currentList.id) : [];
-    const validRecords = listRecords.filter((r) => r.valid);
-    const sentCount = validRecords.filter((r) => r.status === 'sent').length;
-    const openedCount = validRecords.filter((r) => r.status === 'opened').length;
-    const skippedCount = validRecords.filter((r) => r.status === 'skipped').length;
-    const pendingCount = validRecords.filter((r) => r.status === 'pending').length;
-
-    const filtered = listRecords.filter((r) => {
-      if (recFilter === 'valid' && !r.valid) return false;
-      if (recFilter === 'invalid' && r.valid) return false;
-      if (['pending', 'opened', 'sent', 'skipped'].includes(recFilter) && r.status !== recFilter) return false;
-      if (recSearch.trim()) {
-        const q = recSearch.toLowerCase().trim();
-        if (!`${r.displayPhone} ${r.phone} ${r.name} ${r.company}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-
-    if (activeStepIndex >= validRecords.length) activeStepIndex = Math.max(0, validRecords.length - 1);
-    const activeRec = validRecords[activeStepIndex] || null;
-    const activeTpl = templatesCache.find((t) => t.id === selectedTemplateId) || null;
+    const listRecords = currentList ? recordsCache.filter((r) => r.listId === currentList.id) : recordsCache;
+    const activeTpl = templatesCache.find((t) => t.id === selectedTemplateId) || templatesCache[0] || null;
+    const ccOptions = (sel) => WA_COUNTRY_CODES.map((x) => `<option value="${x.c}" ${sel === x.c ? 'selected' : ''}>${x.l}</option>`).join('');
 
     container.innerHTML = `
-      <!-- Summary Card (Reference: email16.html WhatsApp Connect) -->
-      <div class="spt-card p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, rgba(22,163,74,0.12), rgba(16,185,129,0.06)); border-color: rgba(22,163,74,0.25);">
+      <!-- WhatsApp Summary Card (Exact email16.html Workflow) -->
+      <div class="spt-card p-3 mb-3 d-flex align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, rgba(22,163,74,0.12), rgba(16,185,129,0.06)); border-color: rgba(22,163,74,0.25);">
         <div class="d-flex align-items-center gap-3">
           <span class="spt-stat-icon bg-success text-white"><i class="bi bi-whatsapp"></i></span>
           <div>
-            <div class="fs-4 fw-bold lh-1">${validRecords.length}</div>
-            <div class="small text-muted">WhatsApp numbers ready in active list</div>
+            <div class="fs-4 fw-bold lh-1">${listRecords.length}</div>
+            <div class="small text-muted">Numbers ready</div>
           </div>
         </div>
-        <div class="small text-muted">
-          <i class="bi bi-info-circle me-1"></i>Opens official <code>wa.me</code> chat for manual review &amp; send.
-        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle" id="waRefreshBtn" title="Refresh list" style="width:38px;height:38px;"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
 
-      <!-- WhatsApp Connect Tabs (Reference: email16.html) -->
+      <!-- WhatsApp Tabs: Send | Message Templates (Exact email16.html) -->
       <ul class="nav nav-tabs mb-3">
-        <li class="nav-item"><button type="button" class="nav-link active fw-semibold">Send</button></li>
-        <li class="nav-item"><button type="button" class="nav-link" id="waSwitchToTplBtn">Message Templates (${templatesCache.length})</button></li>
+        <li class="nav-item">
+          <button type="button" class="nav-link ${waSubTab === 'send' ? 'active fw-semibold' : ''}" data-watab="send">Send</button>
+        </li>
+        <li class="nav-item">
+          <button type="button" class="nav-link ${waSubTab === 'templates' ? 'active fw-semibold' : ''}" data-watab="templates" id="waSwitchToTplBtn">Message Templates (${templatesCache.length})</button>
+        </li>
       </ul>
 
-      <!-- Send Single Message Card (Reference: email16.html) -->
-      <div class="spt-card p-3 mb-3">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h6 class="fw-bold mb-0"><i class="bi bi-send text-success me-1"></i>Send Single WhatsApp Message</h6>
-          <span class="badge bg-success-subtle text-success">Instant Click-to-Chat</span>
+      ${waSubTab === 'templates' ? `
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <p class="small text-muted mb-0"><i class="bi bi-info-circle me-1"></i>Manage your WhatsApp message templates</p>
+          <button type="button" class="btn btn-whatsapp btn-sm fw-semibold" id="waSubNewTplBtn"><i class="bi bi-plus-lg me-1"></i>New Template</button>
         </div>
-        <div class="row g-2">
-          <div class="col-5 col-sm-3">
-            <label class="form-label small fw-semibold mb-1">Country Code</label>
-            <select class="form-select form-select-sm" id="waSingleCc">
-              ${[
-                { c: '91', l: '+91 (India)' }, { c: '1', l: '+1 (US/CA)' }, { c: '44', l: '+44 (UK)' },
-                { c: '971', l: '+971 (UAE)' }, { c: '61', l: '+61 (AU)' }, { c: '65', l: '+65 (SG)' },
-                { c: '49', l: '+49 (DE)' }, { c: '33', l: '+33 (FR)' }, { c: '81', l: '+81 (JP)' }
-              ].map((x) => `<option value="${x.c}" ${defaultCountryCode === x.c ? 'selected' : ''}>${x.l}</option>`).join('')}
-            </select>
-          </div>
-          <div class="col-7 col-sm-4">
-            <label class="form-label small fw-semibold mb-1">Phone Number</label>
-            <input type="tel" class="form-control form-control-sm" id="waSinglePhone" placeholder="e.g. 9876543210">
-          </div>
-          <div class="col-12 col-sm-5">
-            <label class="form-label small fw-semibold mb-1">Select Message Template</label>
-            <select class="form-select form-select-sm" id="waSingleTplSel">
-              <option value="">-- Custom Message --</option>
-              ${templatesCache.map((t) => `<option value="${t.id}">${Utils.escapeHtml(t.name)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="col-12">
-            <label class="form-label small fw-semibold mb-1">Message</label>
-            <textarea class="form-control form-control-sm" id="waSingleMsg" rows="3" placeholder="Type your WhatsApp message or choose a template above...">${activeTpl ? Utils.escapeHtml(activeTpl.body) : ''}</textarea>
-          </div>
-          <div class="col-12 d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-whatsapp btn-sm flex-fill fw-semibold" id="waSingleSendBtn"><i class="bi bi-whatsapp me-1"></i>Send via WhatsApp</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="waSingleCopyBtn"><i class="bi bi-clipboard me-1"></i>Copy Message</button>
-            <button type="button" class="btn btn-outline-primary btn-sm" id="waSingleLinkBtn"><i class="bi bi-link-45deg me-1"></i>Copy wa.me Link</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="spt-card p-3 mb-3">
-        <div class="row g-2 align-items-end">
-          <div class="col-12 col-md-3">
-            <label class="form-label small fw-semibold mb-1">Active Number List</label>
-            <div class="input-group input-group-sm">
-              <select class="form-select" id="waListSel">
-                ${listsCache.length === 0 ? '<option value="">No lists yet</option>' : listsCache.map((l) => `<option value="${l.id}" ${l.id === activeListId ? 'selected' : ''}>${Utils.escapeHtml(l.name)}</option>`).join('')}
-              </select>
-              <button class="btn btn-outline-success" type="button" id="waNewListBtn" title="New List"><i class="bi bi-plus-lg"></i></button>
-              ${currentList ? '<button class="btn btn-outline-danger" type="button" id="waDelListBtn" title="Delete List"><i class="bi bi-trash"></i></button>' : ''}
-            </div>
-          </div>
-          <div class="col-12 col-md-3">
-            <label class="form-label small fw-semibold mb-1">WhatsApp Template</label>
-            <select class="form-select form-select-sm" id="waTplSel">
-              <option value="">-- Select Template --</option>
-              ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="col-4 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Default CC</label>
-            <input type="text" class="form-control form-control-sm" id="waDefaultCc" value="${Utils.escapeHtml(defaultCountryCode)}" placeholder="91">
-          </div>
-          <div class="col-8 col-md-4 d-flex flex-wrap gap-1 justify-content-end">
-            <label class="btn btn-sm btn-whatsapp mb-0">
-              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import JSON/CSV/TXT/XLSX
-              <input type="file" id="waImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
-            </label>
-            <button type="button" class="btn btn-sm btn-outline-whatsapp" id="waPasteBtn"><i class="bi bi-clipboard-plus me-1"></i>Paste</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waManualBtn" title="Add Number"><i class="bi bi-telephone-plus"></i></button>
-          </div>
-          <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
-            <span class="small text-muted">Sample Files:</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleJsonBtn"><i class="bi bi-filetype-json me-1"></i>Sample JSON</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Sample CSV</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Sample TXT</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Add Number Manually Inline (Reference: email16.html) -->
-      <div class="spt-card p-3 mb-3">
-        <h6 class="fw-bold mb-2"><i class="bi bi-person-plus text-success me-1"></i>Add Number Manually</h6>
-        <div class="row g-2 align-items-end">
-          <div class="col-5 col-sm-3">
-            <label class="form-label small fw-semibold mb-1">Country Code</label>
-            <select class="form-select form-select-sm" id="waManualCc">
-              ${[
-                { c: '91', l: '+91 (India)' }, { c: '1', l: '+1 (US/CA)' }, { c: '44', l: '+44 (UK)' },
-                { c: '971', l: '+971 (UAE)' }, { c: '61', l: '+61 (AU)' }, { c: '65', l: '+65 (SG)' },
-                { c: '49', l: '+49 (DE)' }, { c: '33', l: '+33 (FR)' }, { c: '81', l: '+81 (JP)' }
-              ].map((x) => `<option value="${x.c}" ${defaultCountryCode === x.c ? 'selected' : ''}>${x.l}</option>`).join('')}
-            </select>
-          </div>
-          <div class="col-7 col-sm-9">
-            <label class="form-label small fw-semibold mb-1">Phone Number (without country code)</label>
-            <div class="input-group input-group-sm">
-              <input type="tel" class="form-control" id="waManualPhone" placeholder="e.g. 9876543210">
-              <button type="button" class="btn btn-whatsapp fw-semibold" id="waManualAddBtn"><i class="bi bi-plus-lg me-1"></i>Add</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      ${validRecords.length > 0 ? `
-        <div class="spt-card p-3 mb-3 border-success">
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <div>
-              <h6 class="fw-bold mb-0"><i class="bi bi-whatsapp text-success me-1"></i>One-by-One WhatsApp Workflow</h6>
-              <small class="text-muted">${validRecords.length} valid • <span class="text-success fw-semibold">${sentCount} sent</span> • <span class="text-info fw-semibold">${openedCount} opened</span> • <span class="text-secondary">${skippedCount} skipped</span> • <span class="text-warning fw-semibold">${pendingCount} pending</span></small>
-            </div>
-            <div class="btn-group btn-group-sm">
-              <button class="btn btn-outline-secondary" id="waPrevBtn" ${activeStepIndex <= 0 ? 'disabled' : ''}><i class="bi bi-chevron-left"></i> Prev</button>
-              <span class="btn btn-outline-secondary disabled">${activeStepIndex + 1} / ${validRecords.length}</span>
-              <button class="btn btn-outline-secondary" id="waNextBtn" ${activeStepIndex >= validRecords.length - 1 ? 'disabled' : ''}>Next <i class="bi bi-chevron-right"></i></button>
-            </div>
-          </div>
-          ${activeRec ? `
-            <div class="p-3 rounded-3 bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div>
-                <div class="fw-bold">${Utils.escapeHtml(activeRec.displayPhone)} ${activeRec.name ? `<span class="text-muted fw-normal">(${Utils.escapeHtml(activeRec.name)})</span>` : ''}</div>
-                <div class="small text-muted">Status: <span class="badge bg-secondary">${activeRec.status}</span></div>
-              </div>
-              <div class="d-flex flex-wrap gap-1">
-                <button class="btn btn-sm btn-whatsapp" id="waSendCurrBtn"><i class="bi bi-whatsapp me-1"></i>Open WhatsApp</button>
-                <button class="btn btn-sm btn-success" id="waMarkSentBtn"><i class="bi bi-check2-circle me-1"></i>Mark as Sent</button>
-                <button class="btn btn-sm btn-outline-secondary" id="waMarkSkipBtn">Skip</button>
-                <button class="btn btn-sm btn-outline-whatsapp" id="waSendNextBtn">Next Pending <i class="bi bi-skip-forward"></i></button>
+        <div class="row g-3">
+          ${templatesCache.length === 0 ? '<div class="col-12"><div class="spt-empty-state"><i class="bi bi-chat-square-text"></i><h6>No WhatsApp templates yet</h6></div></div>' : templatesCache.map((t) => `
+            <div class="col-12 col-md-6 col-xl-4">
+              <div class="spt-card p-3 h-100 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                  <h6 class="fw-bold mb-0 text-truncate">${Utils.escapeHtml(t.name)}</h6>
+                  <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" data-wasubdel="${t.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                </div>
+                <p class="small text-muted flex-grow-1 mb-3" style="white-space:pre-line;">${Utils.escapeHtml(t.body.slice(0, 140))}</p>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                  <small class="text-muted">${t.body.length} chars</small>
+                  <button type="button" class="btn btn-sm btn-whatsapp" data-wasubuse="${t.id}"><i class="bi bi-check2-square me-1"></i>Use</button>
+                </div>
               </div>
             </div>
-          ` : ''}
-        </div>
-      ` : ''}
-
-      <div class="spt-card p-3 mb-3">
-        <div class="row g-2 align-items-center">
-          <div class="col-12 col-md-4"><input type="search" class="form-control form-control-sm" id="waSearchInput" placeholder="Search numbers or names..." value="${Utils.escapeHtml(recSearch)}"></div>
-          <div class="col-6 col-md-3">
-            <select class="form-select form-select-sm" id="waFilterSel">
-              <option value="all" ${recFilter === 'all' ? 'selected' : ''}>All (${listRecords.length})</option>
-              <option value="valid" ${recFilter === 'valid' ? 'selected' : ''}>Valid (${validRecords.length})</option>
-              <option value="invalid" ${recFilter === 'invalid' ? 'selected' : ''}>Invalid (${listRecords.length - validRecords.length})</option>
-              <option value="pending" ${recFilter === 'pending' ? 'selected' : ''}>Pending (${pendingCount})</option>
-              <option value="sent" ${recFilter === 'sent' ? 'selected' : ''}>Marked Sent (${sentCount})</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-5 d-flex gap-1 justify-content-end">
-            <button class="btn btn-sm btn-outline-secondary" id="waExportBtn"><i class="bi bi-download me-1"></i>Export CSV</button>
-            <button class="btn btn-sm btn-outline-danger ${selectedRecIds.size ? '' : 'd-none'}" id="waRemSelBtn">Remove (${selectedRecIds.size})</button>
-          </div>
-        </div>
-      </div>
-
-      ${filtered.length === 0 ? `
-        <div class="spt-empty-state">
-          <i class="bi bi-chat-dots text-success"></i>
-          <h6 class="fw-bold">No WhatsApp Numbers Imported</h6>
-          <p class="text-muted small mb-0">Download a sample CSV/TXT above, or paste/import phone numbers to start messaging.</p>
+          `).join('')}
         </div>
       ` : `
-        <div class="spt-card overflow-hidden">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-              <thead class="table-light">
-                <tr>
-                  <th style="width:36px;"><input type="checkbox" class="form-check-input" id="waSelAllCb"></th>
-                  <th>#</th>
-                  <th>Phone Number</th>
-                  <th>Template</th>
-                  <th>Progress</th>
-                  <th class="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${filtered.map((r, idx) => `
-                  <tr>
-                    <td><input type="checkbox" class="form-check-input wa-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}></td>
-                    <td class="small text-muted">${idx + 1}</td>
-                    <td>
-                      <div class="fw-semibold small">${Utils.escapeHtml(r.displayPhone)} ${r.valid ? '<span class="badge bg-success-subtle text-success ms-1">Valid</span>' : '<span class="badge bg-danger-subtle text-danger ms-1">Invalid</span>'}</div>
-                      ${r.name || r.company ? `<div class="small text-muted">${Utils.escapeHtml([r.name, r.company].filter(Boolean).join(' • '))}</div>` : ''}
-                    </td>
-                    <td>
-                      <select class="form-select form-select-sm wa-row-tpl" data-id="${r.id}" style="min-width:130px;">
-                        ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
-                      </select>
-                    </td>
-                    <td>
-                      <select class="form-select form-select-sm wa-status-sel" data-id="${r.id}" style="width: 130px;" ${!r.valid ? 'disabled' : ''}>
-                        <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
-                        <option value="opened" ${r.status === 'opened' ? 'selected' : ''}>Opened</option>
-                        <option value="sent" ${r.status === 'sent' ? 'selected' : ''}>Marked Sent</option>
-                        <option value="skipped" ${r.status === 'skipped' ? 'selected' : ''}>Skipped</option>
-                      </select>
-                    </td>
-                    <td class="text-end">
-                      <div class="d-inline-flex gap-1">
-                        <button class="btn btn-sm btn-whatsapp" data-wasend="${r.id}" ${!r.valid ? 'disabled' : ''} title="Open WhatsApp"><i class="bi bi-whatsapp"></i></button>
-                        <button class="btn btn-sm btn-outline-secondary" data-wacopynum="${r.id}" title="Copy Number"><i class="bi bi-clipboard"></i></button>
-                        <button class="btn btn-sm btn-outline-danger" data-wadelnum="${r.id}" title="Remove"><i class="bi bi-trash"></i></button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+        <!-- 1. Send Single Message Card (Exact email16.html) -->
+        <div class="spt-card p-3 mb-3">
+          <div class="fw-bold mb-2"><i class="bi bi-send text-success me-1"></i>Send Single Message</div>
+          <div class="row g-2">
+            <div class="col-5 col-sm-4">
+              <label class="form-label small fw-semibold mb-1">Country Code</label>
+              <select class="form-select form-select-sm" id="waSingleCc">${ccOptions(defaultCountryCode)}</select>
+            </div>
+            <div class="col-7 col-sm-8">
+              <label class="form-label small fw-semibold mb-1">Phone Number (without country code)</label>
+              <input type="tel" class="form-control form-control-sm" id="waSinglePhone" placeholder="e.g. 9876543210">
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold mb-1">Select Message Template</label>
+              <select class="form-select form-select-sm" id="waSingleTplSel">
+                <option value="">-- Custom Message --</option>
+                ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === activeTpl?.id ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold mb-1">Message</label>
+              <textarea class="form-control form-control-sm" id="waSingleMsg" rows="4" placeholder="Type your WhatsApp message...">${activeTpl ? Utils.escapeHtml(activeTpl.body) : ''}</textarea>
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-whatsapp fw-bold flex-fill" id="waSingleSendBtn"><i class="bi bi-whatsapp me-2"></i>Send via WhatsApp</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" id="waSingleCopyBtn"><i class="bi bi-clipboard"></i></button>
+              <button type="button" class="btn btn-outline-primary btn-sm" id="waSingleLinkBtn"><i class="bi bi-link-45deg"></i></button>
+            </div>
           </div>
         </div>
+
+        <!-- 2. Upload Numbers Dropzone (Exact email16.html) -->
+        <div class="fw-bold mb-2"><i class="bi bi-cloud-upload text-success me-1"></i>Upload Numbers</div>
+        <label class="spt-card p-4 mb-3 text-center d-block" style="border-style:dashed;cursor:pointer;">
+          <i class="bi bi-cloud-upload fs-2 text-success"></i>
+          <div class="fw-semibold mt-2">Upload JSON / CSV / TXT file with phone numbers</div>
+          <small class="text-muted">Format: ["+911234567890", "+911234567891"] or without country code (will use +91)</small>
+          <input type="file" id="waImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
+        </label>
+
+        <!-- 3. Add Number Manually (Exact email16.html) -->
+        <div class="fw-bold mb-2"><i class="bi bi-person-plus text-success me-1"></i>Add Number Manually</div>
+        <div class="spt-card p-3 mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-5 col-sm-4">
+              <label class="form-label small fw-semibold mb-1">Country Code</label>
+              <select class="form-select form-select-sm" id="waManualCc">${ccOptions(defaultCountryCode)}</select>
+            </div>
+            <div class="col-7 col-sm-8">
+              <label class="form-label small fw-semibold mb-1">Phone Number (without country code)</label>
+              <div class="input-group input-group-sm">
+                <input type="tel" class="form-control" id="waManualPhone" placeholder="e.g. 9876543210">
+                <button type="button" class="btn btn-whatsapp fw-semibold" id="waManualAddBtn"><i class="bi bi-plus-lg me-1"></i>Add</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Number List & Bulk Actions (Exact email16.html) -->
+        <div class="fw-bold mb-2"><i class="bi bi-list-check text-success me-1"></i>Number List</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleJsonBtn"><i class="bi bi-download me-1"></i>Download Sample JSON</button>
+          <button type="button" class="btn btn-sm btn-outline-danger ${selectedRecIds.size ? '' : 'd-none'}" id="waRemSelBtn"><i class="bi bi-trash me-1"></i>Delete Selected (${selectedRecIds.size})</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="waExportBtn"><i class="bi bi-download me-1"></i>Download Selected</button>
+          <label class="ms-auto small d-inline-flex align-items-center gap-1 mb-0" style="cursor:pointer;">
+            Select All <input type="checkbox" class="form-check-input" id="waSelAllCb" ${listRecords.length && selectedRecIds.size === listRecords.length ? 'checked' : ''}>
+          </label>
+        </div>
+
+        ${listRecords.length === 0 ? `
+          <div class="spt-empty-state">
+            <i class="bi bi-whatsapp text-success"></i>
+            <h6 class="fw-bold">No WhatsApp numbers yet</h6>
+            <p class="text-muted small mb-0">Upload a JSON file or add numbers manually.</p>
+          </div>
+        ` : `
+          <div class="spt-card p-2">
+            <div class="d-flex justify-content-between align-items-center px-2 py-1 small text-muted border-bottom mb-1">
+              <span><i class="bi bi-phone-check me-1"></i>${listRecords.length} numbers</span>
+              <span>Select template &amp; send</span>
+            </div>
+            ${listRecords.map((r) => `
+              <div class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom">
+                <input type="checkbox" class="form-check-input wa-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}>
+                <span class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:34px;height:34px;"><i class="bi bi-phone"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                  <div class="fw-semibold small text-truncate">${Utils.escapeHtml(r.displayPhone)}</div>
+                  ${r.name ? `<div class="small text-muted text-truncate">${Utils.escapeHtml(r.name)}</div>` : ''}
+                </div>
+                <select class="form-select form-select-sm wa-row-tpl" data-id="${r.id}" style="width:auto;max-width:160px;">
+                  ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn-sm btn-whatsapp" data-wasend="${r.id}"><i class="bi bi-whatsapp me-1"></i>Send</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-wadelnum="${r.id}" title="Delete"><i class="bi bi-trash"></i></button>
+              </div>
+            `).join('')}
+          </div>
+        `}
       `}
     `;
 
-    bindNumbersEvents(container, filtered, validRecords, activeRec, activeTpl);
+    bindNumbersEvents(container, listRecords, activeTpl);
   }
 
-  function bindNumbersEvents(container, filtered, validRecords, activeRec, activeTpl) {
-    // Single Send events (Reference: email16.html)
+  function bindNumbersEvents(container, listRecords, activeTpl) {
+    container.querySelector('#waRefreshBtn')?.addEventListener('click', () => renderNumbersView());
+    container.querySelectorAll('[data-watab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        waSubTab = b.getAttribute('data-watab');
+        renderNumbersView();
+      });
+    });
+
+    container.querySelector('#waSubNewTplBtn')?.addEventListener('click', () => {
+      window.SPT.App.navigate('whatsapp-templates');
+    });
+    container.querySelectorAll('[data-wasubuse]').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedTemplateId = b.getAttribute('data-wasubuse');
+        waSubTab = 'send';
+        renderNumbersView();
+      });
+    });
+    container.querySelectorAll('[data-wasubdel]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const id = b.getAttribute('data-wasubdel');
+        await DB.remove(DB.STORES.WHATSAPP_TEMPLATES, id);
+        templatesCache = templatesCache.filter((t) => t.id !== id);
+        renderNumbersView();
+      });
+    });
+
+    // Single Send events
     container.querySelector('#waSingleTplSel')?.addEventListener('change', (e) => {
-      const tpl = templatesCache.find((t) => t.id === e.target.value);
+      selectedTemplateId = e.target.value;
+      const tpl = templatesCache.find((t) => t.id === selectedTemplateId);
       const msgEl = container.querySelector('#waSingleMsg');
       if (tpl && msgEl) msgEl.value = tpl.body;
     });
@@ -705,7 +634,7 @@ window.SPT.WhatsApp = (() => {
       const rawPhone = container.querySelector('#waSinglePhone')?.value || '';
       const norm = normalizePhone(rawPhone, cc);
       if (!norm.valid) {
-        Utils.showToast('Enter a valid phone number (7–15 digits)', 'error');
+        Utils.showToast('Please enter a valid phone number', 'warning');
         return null;
       }
       const msg = container.querySelector('#waSingleMsg')?.value || '';
@@ -725,44 +654,13 @@ window.SPT.WhatsApp = (() => {
       Utils.copyToClipboard(msg, 'WhatsApp message copied');
     });
 
-    container.querySelector('#waDefaultCc')?.addEventListener('change', (e) => {
-      defaultCountryCode = e.target.value.replace(/\D/g, '') || '91';
-    });
-    container.querySelector('#waListSel')?.addEventListener('change', (e) => {
-      activeListId = e.target.value; activeStepIndex = 0; selectedRecIds.clear(); renderNumbersView();
-    });
-    container.querySelector('#waNewListBtn')?.addEventListener('click', async () => {
-      const name = window.prompt('New WhatsApp list name:');
-      if (!name || !name.trim()) return;
-      const list = { id: Utils.generateId('walist'), name: name.trim(), createdAt: Date.now(), updatedAt: Date.now() };
-      await DB.put(DB.STORES.WHATSAPP_LISTS, list);
-      listsCache.unshift(list);
-      activeListId = list.id;
-      renderNumbersView();
-    });
-    container.querySelector('#waDelListBtn')?.addEventListener('click', async () => {
-      if (!activeListId) return;
-      const ok = await Utils.confirmDialog({ title: 'Delete List', message: 'Delete this WhatsApp number list?', confirmText: 'Delete' });
-      if (!ok) return;
-      await DB.remove(DB.STORES.WHATSAPP_LISTS, activeListId);
-      for (const r of recordsCache.filter((x) => x.listId === activeListId)) await DB.remove(DB.STORES.WHATSAPP_RECORDS, r.id);
-      recordsCache = recordsCache.filter((x) => x.listId !== activeListId);
-      listsCache = listsCache.filter((l) => l.id !== activeListId);
-      activeListId = listsCache[0]?.id || null;
-      renderNumbersView();
-    });
-    container.querySelector('#waTplSel')?.addEventListener('change', (e) => { selectedTemplateId = e.target.value; });
-
     container.querySelector('#waManualAddBtn')?.addEventListener('click', async () => {
       const cc = container.querySelector('#waManualCc')?.value || defaultCountryCode || '91';
-      const raw = container.querySelector('#waManualPhone')?.value.trim() || '';
+      const raw = (container.querySelector('#waManualPhone')?.value || '').trim();
       if (!raw) return Utils.showToast('Please enter a valid phone number', 'warning');
-      await importWaNumbers([{ phone: raw.startsWith('+') ? raw : `+${cc}${raw.replace(/\D/g, '')}` }], 'WhatsApp List');
+      defaultCountryCode = cc;
+      await importNumbers([{ phone: raw.startsWith('+') ? raw : `+${cc}${raw.replace(/\D/g, '')}` }], 'WhatsApp List');
       renderNumbersView();
-    });
-
-    container.querySelector('#waSwitchToTplBtn')?.addEventListener('click', () => {
-      window.SPT.App.navigate('whatsapp-templates');
     });
 
     container.querySelector('#waImportFile')?.addEventListener('change', async (e) => {
@@ -781,7 +679,7 @@ window.SPT.WhatsApp = (() => {
         }
       } else if (ext === 'xlsx' || ext === 'xls') {
         if (typeof window.XLSX === 'undefined') {
-          Utils.showToast('XLSX library unavailable offline. Use CSV or TXT.', 'warning');
+          Utils.showToast('XLSX library unavailable offline. Use JSON, CSV or TXT.', 'warning');
           e.target.value = ''; return;
         }
         const buf = await file.arrayBuffer();
@@ -800,7 +698,6 @@ window.SPT.WhatsApp = (() => {
       const pCol = phoneIdx !== -1 ? phoneIdx : 0;
       const nameIdx = headers.indexOf('name');
       const compIdx = headers.indexOf('company');
-      const custIdx = headers.indexOf('custom_field');
 
       const entries = [];
       for (let i = hasHeader ? 1 : 0; i < rows.length; i++) {
@@ -809,8 +706,7 @@ window.SPT.WhatsApp = (() => {
         entries.push({
           phone: r[pCol] || '',
           name: nameIdx !== -1 ? r[nameIdx] : (r[1] || ''),
-          company: compIdx !== -1 ? r[compIdx] : '',
-          custom_field: custIdx !== -1 ? r[custIdx] : ''
+          company: compIdx !== -1 ? r[compIdx] : ''
         });
       }
       await importNumbers(entries, file.name.replace(/\.[^.]+$/, ''));
@@ -818,79 +714,17 @@ window.SPT.WhatsApp = (() => {
       renderNumbersView();
     });
 
-    container.querySelector('#waPasteBtn')?.addEventListener('click', async () => {
-      const raw = window.prompt('Paste phone numbers (comma or newline separated):');
-      if (!raw) return;
-      const tokens = raw.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
-      await importNumbers(tokens.map((phone) => ({ phone })), 'Pasted Numbers');
-      renderNumbersView();
-    });
-
-    container.querySelector('#waManualBtn')?.addEventListener('click', async () => {
-      const phone = window.prompt('Enter phone number (with or without country code):');
-      if (!phone) return;
-      const name = window.prompt('Contact name (optional):') || '';
-      await importNumbers([{ phone, name }], 'Manual Entry');
-      renderNumbersView();
-    });
-
     container.querySelector('#waSampleJsonBtn')?.addEventListener('click', () => {
       Utils.downloadFile('sample_whatsapp_numbers.json', JSON.stringify(['+919876543210', '+919123456789'], null, 2), 'application/json;charset=utf-8');
     });
-    container.querySelector('#waSampleCsvBtn')?.addEventListener('click', () => {
-      const csv = Utils.toCsv(
-        ['phone', 'name', 'company', 'custom_field'],
-        [
-          ['+919876543210', 'Aarav Patel', 'TechNova', 'Project Demo'],
-          ['+14155552671', 'Alex Morgan', 'Acme Corp', 'Invoice #1042'],
-          ['9876501234', 'Priya Sharma', 'BrightSoft', 'Appointment 3 PM']
-        ]
-      );
-      Utils.downloadFile('sample-whatsapp-numbers.csv', csv, 'text/csv;charset=utf-8');
-      Utils.showToast('Sample WhatsApp CSV downloaded', 'success');
-    });
 
-    container.querySelector('#waSampleTxtBtn')?.addEventListener('click', () => {
-      const txt = ['+919876543210', '+14155552671', '9876501234'].join('\n');
-      Utils.downloadFile('sample-whatsapp-list.txt', txt, 'text/plain;charset=utf-8');
-      Utils.showToast('Sample WhatsApp TXT downloaded', 'success');
-    });
-
-    container.querySelector('#waPrevBtn')?.addEventListener('click', () => { if (activeStepIndex > 0) { activeStepIndex--; renderNumbersView(); } });
-    container.querySelector('#waNextBtn')?.addEventListener('click', () => { if (activeStepIndex < validRecords.length - 1) { activeStepIndex++; renderNumbersView(); } });
-    container.querySelector('#waSendCurrBtn')?.addEventListener('click', async () => { if (activeRec) { await openWhatsAppForRecipient(activeRec, activeTpl); renderNumbersView(); } });
-    container.querySelector('#waMarkSentBtn')?.addEventListener('click', async () => {
-      if (!activeRec) return;
-      activeRec.status = 'sent'; activeRec.updatedAt = Date.now();
-      await DB.put(DB.STORES.WHATSAPP_RECORDS, activeRec);
-      if (activeStepIndex < validRecords.length - 1) activeStepIndex++;
-      renderNumbersView();
-    });
-    container.querySelector('#waMarkSkipBtn')?.addEventListener('click', async () => {
-      if (!activeRec) return;
-      activeRec.status = 'skipped'; activeRec.updatedAt = Date.now();
-      await DB.put(DB.STORES.WHATSAPP_RECORDS, activeRec);
-      if (activeStepIndex < validRecords.length - 1) activeStepIndex++;
-      renderNumbersView();
-    });
-    container.querySelector('#waSendNextBtn')?.addEventListener('click', async () => {
-      const idx = validRecords.findIndex((r, i) => i >= activeStepIndex && r.status === 'pending');
-      const target = idx !== -1 ? idx : validRecords.findIndex((r) => r.status === 'pending');
-      if (target === -1) return Utils.showToast('All pending numbers processed!', 'success');
-      activeStepIndex = target;
-      await openWhatsAppForRecipient(validRecords[target], activeTpl);
-      renderNumbersView();
-    });
-
-    container.querySelector('#waSearchInput')?.addEventListener('input', (e) => { recSearch = e.target.value; renderNumbersView(); });
-    container.querySelector('#waFilterSel')?.addEventListener('change', (e) => { recFilter = e.target.value; renderNumbersView(); });
     container.querySelector('#waExportBtn')?.addEventListener('click', () => {
-      const csv = Utils.toCsv(['Phone', 'Name', 'Company', 'Valid', 'Status'], filtered.map((r) => [r.displayPhone, r.name, r.company, r.valid ? 'Valid' : 'Invalid', r.status]));
-      Utils.downloadFile('whatsapp_numbers.csv', csv, 'text/csv;charset=utf-8');
+      const chosen = selectedRecIds.size ? listRecords.filter((r) => selectedRecIds.has(r.id)) : listRecords;
+      Utils.downloadFile('whatsapp_numbers.json', JSON.stringify(chosen.map((r) => r.displayPhone), null, 2), 'application/json;charset=utf-8');
     });
 
     container.querySelector('#waSelAllCb')?.addEventListener('change', (e) => {
-      if (e.target.checked) filtered.forEach((r) => selectedRecIds.add(r.id));
+      if (e.target.checked) listRecords.forEach((r) => selectedRecIds.add(r.id));
       else selectedRecIds.clear();
       renderNumbersView();
     });
@@ -898,8 +732,7 @@ window.SPT.WhatsApp = (() => {
       cb.addEventListener('change', () => {
         const id = cb.getAttribute('data-id');
         if (cb.checked) selectedRecIds.add(id); else selectedRecIds.delete(id);
-        const btn = container.querySelector('#waRemSelBtn');
-        if (btn) { btn.classList.toggle('d-none', selectedRecIds.size === 0); btn.textContent = `Remove (${selectedRecIds.size})`; }
+        renderNumbersView();
       });
     });
     container.querySelector('#waRemSelBtn')?.addEventListener('click', async () => {
@@ -909,28 +742,13 @@ window.SPT.WhatsApp = (() => {
       renderNumbersView();
     });
 
-    container.querySelectorAll('.wa-status-sel').forEach((sel) => {
-      sel.addEventListener('change', async () => {
-        const rec = recordsCache.find((r) => r.id === sel.getAttribute('data-id'));
-        if (!rec) return;
-        rec.status = sel.value; rec.updatedAt = Date.now();
-        await DB.put(DB.STORES.WHATSAPP_RECORDS, rec);
-        renderNumbersView();
-      });
-    });
     container.querySelectorAll('[data-wasend]').forEach((b) => {
       b.addEventListener('click', async () => {
         const id = b.getAttribute('data-wasend');
         const rec = recordsCache.find((r) => r.id === id);
         const rowTplSel = container.querySelector(`.wa-row-tpl[data-id="${id}"]`);
         const chosenTpl = (rowTplSel ? templatesCache.find((t) => t.id === rowTplSel.value) : null) || activeTpl;
-        if (rec) { await openWhatsAppForRecipient(rec, chosenTpl); renderNumbersView(); }
-      });
-    });
-    container.querySelectorAll('[data-wacopynum]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const rec = recordsCache.find((r) => r.id === b.getAttribute('data-wacopynum'));
-        if (rec) Utils.copyToClipboard(rec.displayPhone, 'Number copied');
+        if (rec) { await openWhatsAppForRecipient(rec, chosenTpl); }
       });
     });
     container.querySelectorAll('[data-wadelnum]').forEach((b) => {

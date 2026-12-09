@@ -1037,73 +1037,34 @@ window.SPT.Email = (() => {
     if (!container) return;
 
     const currentList = listsCache.find((l) => l.id === activeListId) || null;
-    const listRecords = currentList ? recordsCache.filter((r) => r.listId === currentList.id) : [];
-    const validRecords = listRecords.filter((r) => r.valid);
-    const sentCount = validRecords.filter((r) => r.status === 'sent').length;
-    const skippedCount = validRecords.filter((r) => r.status === 'skipped').length;
-    const openedCount = validRecords.filter((r) => r.status === 'opened').length;
-    const pendingCount = validRecords.filter((r) => r.status === 'pending').length;
-
-    const filtered = listRecords.filter((r) => {
-      if (recFilter === 'valid' && !r.valid) return false;
-      if (recFilter === 'invalid' && r.valid) return false;
-      if (['pending', 'opened', 'sent', 'skipped'].includes(recFilter) && r.status !== recFilter) return false;
-      if (recSearch.trim()) {
-        const q = recSearch.toLowerCase().trim();
-        if (!`${r.email} ${r.name} ${r.company}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-
-    if (activeStepIndex >= validRecords.length) activeStepIndex = Math.max(0, validRecords.length - 1);
-    const activeRecipient = validRecords[activeStepIndex] || null;
-    const activeTemplate = templatesCache.find((t) => t.id === selectedTemplateId) || null;
+    const listRecords = currentList ? recordsCache.filter((r) => r.listId === currentList.id) : recordsCache;
+    const activeTemplate = templatesCache.find((t) => t.id === selectedTemplateId) || templatesCache[0] || null;
 
     container.innerHTML = `
-      <div class="alert alert-warning py-2 small mb-3">
-        <i class="bi bi-shield-check me-1"></i>
-        <strong>Responsible Use &amp; Manual Confirmation:</strong> Opening Gmail pre-fills your message for manual review and sending. This offline browser app cannot auto-send emails or detect delivery; use <strong>Mark as Sent</strong> after you send in Gmail.
-      </div>
-
-      <div class="spt-card p-3 mb-3">
-        <div class="row g-2 align-items-end">
-          <div class="col-12 col-md-4">
-            <label class="form-label small fw-semibold mb-1">Active Recipient List</label>
-            <div class="input-group input-group-sm">
-              <select class="form-select" id="rlSelectList">
-                ${listsCache.length === 0 ? '<option value="">No lists yet</option>' : listsCache.map((l) => `<option value="${l.id}" ${l.id === activeListId ? 'selected' : ''}>${Utils.escapeHtml(l.name)}</option>`).join('')}
-              </select>
-              <button class="btn btn-outline-primary" type="button" id="rlNewListBtn" title="New List"><i class="bi bi-plus-lg"></i></button>
-              ${currentList ? '<button class="btn btn-outline-danger" type="button" id="rlDelListBtn" title="Delete List"><i class="bi bi-trash"></i></button>' : ''}
-            </div>
-          </div>
-          <div class="col-12 col-md-4">
-            <label class="form-label small fw-semibold mb-1">Email Template</label>
-            <select class="form-select form-select-sm" id="rlSelectTpl">
-              <option value="">-- Select Template --</option>
-              ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="col-12 col-md-4 d-flex flex-wrap gap-1 justify-content-md-end">
-            <label class="btn btn-sm btn-primary mb-0">
-              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import JSON/CSV/TXT/XLSX
-              <input type="file" id="rlImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
-            </label>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="rlPasteBtn"><i class="bi bi-clipboard-plus me-1"></i>Paste</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlManualAddBtn" title="Add Manual Recipient"><i class="bi bi-person-plus"></i></button>
-          </div>
-          <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
-            <span class="small text-muted">Sample Files:</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleJsonBtn"><i class="bi bi-filetype-json me-1"></i>Sample JSON</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Sample CSV</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Sample TXT</button>
+      <!-- Email Summary Card (Exact email16.html) -->
+      <div class="spt-card p-3 mb-3 d-flex align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, rgba(79,70,229,0.12), rgba(14,165,233,0.06)); border-color: rgba(79,70,229,0.22);">
+        <div class="d-flex align-items-center gap-3">
+          <span class="spt-stat-icon bg-primary text-white"><i class="bi bi-envelope-heart"></i></span>
+          <div>
+            <div class="fs-4 fw-bold lh-1">${listRecords.length}</div>
+            <div class="small text-muted">Email addresses ready</div>
           </div>
         </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle" id="rlRefreshBtn" title="Refresh list" style="width:38px;height:38px;"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
 
-      <!-- Add Email Manually Inline (Reference: email16.html) -->
+      <!-- 1. Upload Emails Dropzone (Exact email16.html) -->
+      <div class="fw-bold mb-2"><i class="bi bi-cloud-upload text-primary me-1"></i>Upload Emails</div>
+      <label class="spt-card p-4 mb-3 text-center d-block" style="border-style:dashed;cursor:pointer;">
+        <i class="bi bi-cloud-upload fs-2 text-primary"></i>
+        <div class="fw-semibold mt-2">Upload JSON / CSV / TXT file with email addresses</div>
+        <small class="text-muted">Format: ["email1@example.com", "email2@example.com"]</small>
+        <input type="file" id="rlImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
+      </label>
+
+      <!-- 2. Add Email Manually (Exact email16.html) -->
+      <div class="fw-bold mb-2"><i class="bi bi-person-plus text-primary me-1"></i>Add Email Manually</div>
       <div class="spt-card p-3 mb-3">
-        <h6 class="fw-bold mb-2"><i class="bi bi-person-plus text-primary me-1"></i>Add Email Manually</h6>
         <div class="input-group input-group-sm">
           <span class="input-group-text"><i class="bi bi-envelope-plus"></i></span>
           <input type="email" class="form-control" id="rlQuickEmailInput" placeholder="Enter email address (e.g. hr@company.com)">
@@ -1111,126 +1072,53 @@ window.SPT.Email = (() => {
         </div>
       </div>
 
-      ${validRecords.length > 0 ? `
-        <div class="spt-card p-3 mb-3 border-primary">
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <div>
-              <h6 class="fw-bold mb-0"><i class="bi bi-send-check text-primary me-1"></i>One-by-One Composer Workflow</h6>
-              <small class="text-muted">
-                ${validRecords.length} valid • <span class="text-success fw-semibold">${sentCount} sent</span> • <span class="text-info fw-semibold">${openedCount} opened</span> • <span class="text-secondary">${skippedCount} skipped</span> • <span class="text-warning fw-semibold">${pendingCount} pending</span>
-              </small>
-            </div>
-            <div class="btn-group btn-group-sm">
-              <button type="button" class="btn btn-outline-secondary" id="rlPrevBtn" ${activeStepIndex <= 0 ? 'disabled' : ''}><i class="bi bi-chevron-left"></i> Prev</button>
-              <span class="btn btn-outline-secondary disabled">${activeStepIndex + 1} / ${validRecords.length}</span>
-              <button type="button" class="btn btn-outline-secondary" id="rlNextBtn" ${activeStepIndex >= validRecords.length - 1 ? 'disabled' : ''}>Next <i class="bi bi-chevron-right"></i></button>
-            </div>
-          </div>
-
-          <div class="progress mb-3" style="height: 8px;">
-            <div class="progress-bar bg-success" style="width: ${Math.round((sentCount / validRecords.length) * 100)}%"></div>
-            <div class="progress-bar bg-secondary" style="width: ${Math.round((skippedCount / validRecords.length) * 100)}%"></div>
-          </div>
-
-          ${activeRecipient ? `
-            <div class="p-3 rounded-3 bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div>
-                <div class="fw-bold">${Utils.escapeHtml(activeRecipient.email)} ${activeRecipient.name ? `<span class="text-muted fw-normal">(${Utils.escapeHtml(activeRecipient.name)})</span>` : ''}</div>
-                <div class="small text-muted">Status: <span class="badge bg-secondary">${activeRecipient.status}</span></div>
-              </div>
-              <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-sm btn-primary" id="rlSendCurrentBtn"><i class="bi bi-envelope-arrow-up me-1"></i>Open in Gmail</button>
-                <button type="button" class="btn btn-sm btn-success" id="rlMarkSentBtn"><i class="bi bi-check2-circle me-1"></i>Mark as Sent</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="rlMarkSkipBtn">Skip</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="rlSendNextBtn">Send to Next Pending <i class="bi bi-skip-forward"></i></button>
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      ` : ''}
-
-      <div class="spt-card p-3 mb-3">
-        <div class="row g-2 align-items-center">
-          <div class="col-12 col-md-4"><input type="search" class="form-control form-control-sm" id="rlSearchInput" placeholder="Search recipients..." value="${Utils.escapeHtml(recSearch)}"></div>
-          <div class="col-6 col-md-3">
-            <select class="form-select form-select-sm" id="rlFilterSelect">
-              <option value="all" ${recFilter === 'all' ? 'selected' : ''}>All (${listRecords.length})</option>
-              <option value="valid" ${recFilter === 'valid' ? 'selected' : ''}>Valid (${validRecords.length})</option>
-              <option value="invalid" ${recFilter === 'invalid' ? 'selected' : ''}>Invalid (${listRecords.length - validRecords.length})</option>
-              <option value="pending" ${recFilter === 'pending' ? 'selected' : ''}>Pending (${pendingCount})</option>
-              <option value="sent" ${recFilter === 'sent' ? 'selected' : ''}>Marked Sent (${sentCount})</option>
-              <option value="skipped" ${recFilter === 'skipped' ? 'selected' : ''}>Skipped (${skippedCount})</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-5 d-flex flex-wrap gap-1 justify-content-end">
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="rlExportBtn"><i class="bi bi-download me-1"></i>Export CSV</button>
-            <button type="button" class="btn btn-sm btn-outline-danger ${selectedRecIds.size ? '' : 'd-none'}" id="rlRemoveSelBtn">Remove (${selectedRecIds.size})</button>
-          </div>
-        </div>
+      <!-- 3. Email List & Bulk Actions (Exact email16.html) -->
+      <div class="fw-bold mb-2"><i class="bi bi-list-check text-primary me-1"></i>Email List</div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="rlSampleJsonBtn"><i class="bi bi-download me-1"></i>Download Sample JSON</button>
+        <button type="button" class="btn btn-sm btn-outline-danger ${selectedRecIds.size ? '' : 'd-none'}" id="rlRemoveSelBtn"><i class="bi bi-trash me-1"></i>Delete Selected (${selectedRecIds.size})</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="rlExportBtn"><i class="bi bi-download me-1"></i>Download Selected</button>
+        <label class="ms-auto small d-inline-flex align-items-center gap-1 mb-0" style="cursor:pointer;">
+          Select All <input type="checkbox" class="form-check-input" id="rlSelectAllCb" ${listRecords.length && selectedRecIds.size === listRecords.length ? 'checked' : ''}>
+        </label>
       </div>
 
-      ${filtered.length === 0 ? `
+      ${listRecords.length === 0 ? `
         <div class="spt-empty-state">
-          <i class="bi bi-send-check"></i>
-          <h6 class="fw-bold">No Recipients in List</h6>
-          <p class="text-muted small mb-0">Import a CSV/TXT/XLSX file, paste email addresses, or add recipients manually to start composing.</p>
+          <i class="bi bi-envelope-x text-primary"></i>
+          <h6 class="fw-bold">No email addresses added yet</h6>
+          <p class="text-muted small mb-0">Upload a JSON file or add emails manually to get started.</p>
         </div>
       ` : `
-        <div class="spt-card overflow-hidden">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-              <thead class="table-light">
-                <tr>
-                  <th style="width:36px;"><input type="checkbox" class="form-check-input" id="rlSelectAllCb"></th>
-                  <th>#</th>
-                  <th>Recipient</th>
-                  <th>Template</th>
-                  <th>Progress</th>
-                  <th class="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${filtered.map((r, idx) => `
-                  <tr>
-                    <td><input type="checkbox" class="form-check-input rl-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}></td>
-                    <td class="small text-muted">${idx + 1}</td>
-                    <td>
-                      <div class="fw-semibold small">${Utils.escapeHtml(r.email)} ${r.valid ? '<span class="badge bg-success-subtle text-success ms-1">Valid</span>' : '<span class="badge bg-danger-subtle text-danger ms-1">Invalid</span>'}</div>
-                      ${r.name || r.company ? `<div class="small text-muted">${Utils.escapeHtml([r.name, r.company].filter(Boolean).join(' • '))}</div>` : ''}
-                    </td>
-                    <td>
-                      <select class="form-select form-select-sm rl-row-tpl" data-id="${r.id}" style="min-width:130px;">
-                        ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
-                      </select>
-                    </td>
-                    <td>
-                      <select class="form-select form-select-sm rl-status-sel" data-id="${r.id}" style="width: 130px;" ${!r.valid ? 'disabled' : ''}>
-                        <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
-                        <option value="opened" ${r.status === 'opened' ? 'selected' : ''}>Opened</option>
-                        <option value="sent" ${r.status === 'sent' ? 'selected' : ''}>Marked Sent</option>
-                        <option value="skipped" ${r.status === 'skipped' ? 'selected' : ''}>Skipped</option>
-                      </select>
-                    </td>
-                    <td class="text-end">
-                      <div class="d-inline-flex gap-1">
-                        <button class="btn btn-sm btn-primary" data-rlsend="${r.id}" ${!r.valid ? 'disabled' : ''} title="Send Email"><i class="bi bi-envelope-arrow-up"></i></button>
-                        <button class="btn btn-sm btn-outline-secondary" data-rlcopy="${r.id}" title="Copy Email"><i class="bi bi-clipboard"></i></button>
-                        <button class="btn btn-sm btn-outline-danger" data-rldel="${r.id}" title="Remove"><i class="bi bi-trash"></i></button>
-                      </div>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+        <div class="spt-card p-2">
+          <div class="d-flex justify-content-between align-items-center px-2 py-1 small text-muted border-bottom mb-1">
+            <span><i class="bi bi-envelope-check me-1"></i>${listRecords.length} emails</span>
+            <span>Select template for each</span>
           </div>
+          ${listRecords.map((r) => `
+            <div class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom">
+              <input type="checkbox" class="form-check-input rl-rec-cb" data-id="${r.id}" ${selectedRecIds.has(r.id) ? 'checked' : ''}>
+              <span class="rounded-circle bg-primary-subtle text-primary fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:34px;height:34px;">${Utils.escapeHtml((r.email || 'E').charAt(0).toUpperCase())}</span>
+              <div class="flex-grow-1 min-w-0">
+                <div class="fw-semibold small text-truncate">${Utils.escapeHtml(r.email)}</div>
+                ${r.name ? `<div class="small text-muted text-truncate">${Utils.escapeHtml(r.name)}</div>` : ''}
+              </div>
+              <select class="form-select form-select-sm rl-row-tpl" data-id="${r.id}" style="width:auto;max-width:160px;">
+                ${templatesCache.map((t) => `<option value="${t.id}" ${t.id === selectedTemplateId ? 'selected' : ''}>${Utils.escapeHtml(t.name)}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn-sm btn-primary" data-rlsend="${r.id}"><i class="bi bi-send me-1"></i>Send</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-rldel="${r.id}" title="Delete"><i class="bi bi-trash"></i></button>
+            </div>
+          `).join('')}
         </div>
       `}
     `;
 
-    bindRecipientEvents(container, filtered, validRecords, activeRecipient, activeTemplate);
+    bindRecipientEvents(container, listRecords, listRecords, null, activeTemplate);
   }
 
   function bindRecipientEvents(container, filtered, validRecords, activeRecipient, activeTemplate) {
+    container.querySelector('#rlRefreshBtn')?.addEventListener('click', () => renderRecipientListsView());
     container.querySelector('#rlSelectList')?.addEventListener('change', (e) => {
       activeListId = e.target.value;
       activeStepIndex = 0;
