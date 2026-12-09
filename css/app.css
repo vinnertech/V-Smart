@@ -563,11 +563,11 @@ body.is-offline .spt-offline-bar {
 
 /* Premium Enhancements */
 .spt-hero-banner {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0ea5e9 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 52%, #0ea5e9 100%);
   color: #ffffff;
-  border-radius: var(--spt-radius);
-  padding: 20px 22px;
-  box-shadow: 0 10px 30px rgba(79, 70, 229, 0.25);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.25);
   position: relative;
   overflow: hidden;
 }
@@ -649,13 +649,16 @@ body.is-offline .spt-offline-bar {
   font-size: 0.9rem;
 }
 
-/* V-SmartApp by VinnerTECH Splash Screen (Reference-Aligned Soft Pastel 3D) */
+/* V-SmartApp by VinnerTECH Single Unified Splash Screen */
 .spt-splash-screen {
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: radial-gradient(circle at 20% 20%, #f5f0ff 0%, #e5dcff 48%, #ede9fe 100%);
-  color: #312e81;
+  background:
+    radial-gradient(circle at 80% 90%, rgba(14, 165, 233, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 18% 15%, rgba(124, 58, 237, 0.55) 0%, transparent 50%),
+    linear-gradient(155deg, #1d4ed8 0%, #2563eb 40%, #6d28d9 80%, #7c3aed 100%);
+  color: #ffffff;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -666,8 +669,10 @@ body.is-offline .spt-offline-bar {
 }
 
 [data-bs-theme="dark"] .spt-splash-screen {
-  background: radial-gradient(circle at top right, #1e1b4b 0%, #0b1120 65%, #050814 100%);
-  color: #f1f5f9;
+  background:
+    radial-gradient(circle at 80% 90%, rgba(14, 165, 233, 0.35) 0%, transparent 45%),
+    linear-gradient(155deg, #1e3a8a 0%, #312e81 55%, #4c1d95 100%);
+  color: #ffffff;
 }
 
 .spt-splash-screen.hidden {
@@ -679,13 +684,14 @@ body.is-offline .spt-offline-bar {
 .spt-splash-squircle {
   width: 112px;
   height: 112px;
-  border-radius: 30px;
-  background: linear-gradient(145deg, #c4b5fd 0%, #818cf8 55%, #6366f1 100%);
-  box-shadow: 0 20px 45px rgba(99, 102, 241, 0.35), inset 0 4px 10px rgba(255, 255, 255, 0.55);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
   animation: sptFloatLogo 2.4s ease-in-out infinite;
 }
 
@@ -694,28 +700,40 @@ body.is-offline .spt-offline-bar {
   50% { transform: translateY(-6px); }
 }
 
-.spt-splash-dots {
+.spt-splash-brand-line {
   display: flex;
-  gap: 8px;
-  margin-top: 22px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  opacity: 0.92;
 }
 
-.spt-splash-dots span {
-  width: 8px;
-  height: 8px;
+.spt-splash-brand-line span {
+  width: 34px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.spt-splash-pill {
+  padding: 6px 20px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.spt-splash-spinner {
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: #6366f1;
-  opacity: 0.35;
-  animation: sptDotPulse 1.1s infinite ease-in-out;
+  border: 4px dotted rgba(255, 255, 255, 0.85);
+  animation: sptSpin 1.4s linear infinite;
 }
 
-.spt-splash-dots span:nth-child(2) { animation-delay: 0.18s; }
-.spt-splash-dots span:nth-child(3) { animation-delay: 0.36s; }
-.spt-splash-dots span:nth-child(4) { animation-delay: 0.54s; }
-
-@keyframes sptDotPulse {
-  0%, 100% { opacity: 0.3; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.25); }
+@keyframes sptSpin {
+  to { transform: rotate(360deg); }
 }
 
 /* Home Screen Pastel Tiles & Cards (Reference-Aligned) */

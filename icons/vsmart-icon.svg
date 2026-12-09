@@ -1,12 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="V-SmartApp by VinnerTECH">
   <defs>
-    <linearGradient id="vsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7c3aed"/>
-      <stop offset="55%" stop-color="#3b82f6"/>
-      <stop offset="100%" stop-color="#0284c7"/>
+    <linearGradient id="vsIconBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="48%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="vsStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#vsGrad)"/>
-  <path d="M26 28h20l18 44 16-36h18l-28 64H54L26 28z" fill="#ffffff"/>
-  <path d="M100 16l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#f97316"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#vsIconBg)"/>
+  <path d="M28 30h20l16 42 16-42h20L73 98H55L28 30z" fill="#ffffff"/>
+  <path d="M98 15l4.2 10.8L113 30l-10.8 4.2L98 45l-4.2-10.8L83 30l10.8-4.2z" fill="url(#vsStarGrad)"/>
 </svg>

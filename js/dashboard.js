@@ -330,21 +330,28 @@ window.SPT.Dashboard = (() => {
     const nowStr = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     container.innerHTML = `
-      <div class="spt-hero-banner mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="spt-hero-banner mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
-          <img src="./icons/vsmart-icon.svg" alt="V-SmartApp" width="52" height="52" class="rounded-4 bg-white p-1 shadow-sm flex-shrink-0">
+          <img src="./icons/vsmart-icon.svg" alt="V-SmartApp" width="60" height="60" class="rounded-4 border border-2 border-white border-opacity-50 shadow-sm flex-shrink-0">
           <div>
-            <div class="small opacity-75 fw-medium">${getGreeting()} • ${Utils.escapeHtml(nowStr)}</div>
-            <h4 class="fw-bold mb-0">V-SmartApp <span class="fs-6 fw-normal opacity-75">by VinnerTECH</span></h4>
-            <div class="small opacity-75">Offline Productivity Suite • <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-underline">vinnertech.github.io</a></div>
+            <h4 class="fw-bold mb-0" style="font-size: 1.45rem; letter-spacing: -0.02em;">V-SmartApp</h4>
+            <div class="small opacity-90 fw-medium">— by VinnerTECH —</div>
+            <div class="mt-1 d-inline-block px-2 py-0 rounded-pill border border-white border-opacity-50 small" style="font-size: 0.78rem; background: rgba(255,255,255,0.12);">Offline Productivity Suite</div>
           </div>
         </div>
-        <div class="d-flex gap-2">
-          <button type="button" class="btn btn-sm btn-light text-primary fw-semibold rounded-pill px-3" id="dashHeroSettingsBtn" data-nav="settings"><i class="bi bi-gear me-1"></i>Settings</button>
-          <button type="button" class="btn btn-sm ${customizing ? 'btn-light text-primary fw-semibold' : 'btn-outline-light'} rounded-pill px-3" id="dashCustomizeBtn">
-            <i class="bi bi-stars me-1"></i>${customizing ? 'Done' : 'Customize Widgets'}
-          </button>
+        <div class="small opacity-75 fw-medium d-none d-md-block text-end">
+          <div>${getGreeting()}</div>
+          <div>${Utils.escapeHtml(nowStr)}</div>
         </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" class="btn btn-sm btn-outline-primary bg-body rounded-pill px-3 fw-semibold flex-fill flex-sm-grow-0" id="dashHeroSettingsBtn" data-nav="settings">
+          <i class="bi bi-gear me-1"></i>Settings
+        </button>
+        <button type="button" class="btn btn-sm ${customizing ? 'btn-primary' : 'btn-outline-secondary bg-body'} rounded-pill px-3 fw-semibold flex-fill flex-sm-grow-0" id="dashCustomizeBtn">
+          <i class="bi bi-star me-1 text-primary"></i>${customizing ? 'Done Customizing' : 'Customize Widgets'}
+        </button>
       </div>
 
       ${customizing ? `
