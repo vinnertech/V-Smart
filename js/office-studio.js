@@ -435,14 +435,15 @@ window.SPT.OfficeCodeStudio = (() => {
           <span class="badge bg-light text-dark fw-semibold">${filesCache.length} Files / Projects</span>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-2">
+          <button type="button" class="btn btn-sm btn-warning fw-bold text-dark" id="osOpenCompilerBtn"><i class="bi bi-terminal-fill me-1"></i>Code Compiler (15 Langs)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewDocxBtn"><i class="bi bi-file-earmark-word text-primary me-1"></i>New Word (.docx)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewXlsxBtn"><i class="bi bi-file-earmark-spreadsheet text-success me-1"></i>New Excel (.xlsx)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewWebBtn"><i class="bi bi-code-square text-warning me-1"></i>New Web Project</button>
-          <button type="button" class="btn btn-sm btn-outline-light" id="osNewTxtBtn"><i class="bi bi-file-earmark-plus me-1"></i>New Code / MD / SQL</button>
+          <button type="button" class="btn btn-sm btn-outline-light" id="osNewTxtBtn"><i class="bi bi-file-earmark-plus me-1"></i>New Code File</button>
           <button type="button" class="btn btn-sm btn-outline-light" id="osNewFolderBtn"><i class="bi bi-folder-plus me-1"></i>Folder</button>
           <label class="btn btn-sm btn-outline-light mb-0" style="cursor:pointer;">
             <i class="bi bi-upload me-1"></i>Import File
-            <input type="file" id="osImportFile" accept=".docx,.xlsx,.csv,.html,.htm,.css,.js,.json,.md,.sql,.php,.xml,.txt" hidden>
+            <input type="file" id="osImportFile" accept=".docx,.xlsx,.csv,.html,.htm,.css,.js,.ts,.py,.c,.cpp,.cs,.java,.php,.go,.json,.md,.sql,.xml,.txt" hidden>
           </label>
           ${typeof window.showOpenFilePicker === 'function' ? '<button type="button" class="btn btn-sm btn-outline-light" id="osDeviceOpenBtn"><i class="bi bi-hdd me-1"></i>Open from Device</button>' : ''}
         </div>
@@ -577,12 +578,17 @@ window.SPT.OfficeCodeStudio = (() => {
         createAndOpen(name.trim(), 'project', JSON.stringify(proj));
       }
     });
+    container.querySelector('#osOpenCompilerBtn')?.addEventListener('click', () => openCompilerPlayground());
+
     container.querySelector('#osNewTxtBtn')?.addEventListener('click', () => {
-      const name = window.prompt('Filename (.html, .css, .js, .json, .md, .sql, .php, .txt):', 'app.js');
+      const name = window.prompt('Filename (.py, .c, .cpp, .cs, .java, .go, .js, .ts, .php, .sql, .html, .json, .md):', 'main.py');
       if (!name || !name.trim()) return;
       const ext = (name.trim().split('.').pop() || 'txt').toLowerCase();
-      const type = ['html', 'css', 'js', 'json', 'md', 'sql', 'php', 'xml', 'txt'].includes(ext) ? ext : 'txt';
-      createAndOpen(name.trim(), type, type === 'json' ? '{\n  "app": "V-SmartApp"\n}' : '');
+      const langDef = window.SPT.LanguageRegistry?.detectFromFilename(name.trim());
+      const firstTpl = langDef ? Object.values(langDef.templates || {})[0] || '' : '';
+      const type = ['html', 'css', 'js', 'ts', 'py', 'c', 'cpp', 'cs', 'java', 'php', 'go', 'json', 'md', 'sql', 'xml', 'txt'].includes(ext) ? ext : 'txt';
+      ideBottomTab = ['html', 'css', 'md'].includes(type) ? 'preview' : 'output';
+      createAndOpen(name.trim(), type, firstTpl);
     });
 
     container.querySelector('#osNewFolderBtn')?.addEventListener('click', async () => {
@@ -2903,10 +2909,50 @@ window.SPT.OfficeCodeStudio = (() => {
     return { imported };
   }
 
+  async function openCompilerPlayground() {
+    let existing = filesCache.find((f) => f.name === 'Code Compiler Playground' && f.type === 'project');
+    if (!existing) {
+      const LangReg = window.SPT.LanguageRegistry;
+      const getTpl = (id) => Object.values(LangReg?.getById(id)?.templates || {})[0] || '';
+      const proj = {
+        files: {
+          'app.js': getTpl('javascript'),
+          'main.py': getTpl('python'),
+          'main.c': getTpl('c'),
+          'main.cpp': getTpl('cpp'),
+          'Main.java': getTpl('java'),
+          'Program.cs': getTpl('csharp'),
+          'main.go': getTpl('go'),
+          'index.php': getTpl('php'),
+          'query.sql': getTpl('sql')
+        }
+      };
+      existing = {
+        id: Utils.generateId('wsf'),
+        folderId: 'root',
+        name: 'Code Compiler Playground',
+        type: 'project',
+        content: JSON.stringify(proj),
+        size: 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await saveFileRecord(existing);
+    }
+    activeFileId = existing.id;
+    ideOpenTabs = ['app.js', 'main.py', 'main.c'];
+    ideActivePath = 'app.js';
+    ideBottomTab = 'output';
+    ideBottomOpen = true;
+    ideLangOverride = '';
+    renderView();
+  }
+
   return {
     init,
     reload,
     renderView,
+    openCompilerPlayground,
     getFiles: () => filesCache,
     getFolders: () => foldersCache,
     evaluateFormula,
