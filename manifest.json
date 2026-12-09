@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "V-SmartApp",
   "short_name": "V-SmartApp",
   "description": "V-SmartApp by VinnerTECH — Offline-first Smart Calculator, 22 Financial & Utility Tools, Rich Notes, Smart Links, Calendar & Visiting Cards.",
@@ -9,12 +10,6 @@
   "theme_color": "#0b1120",
   "background_color": "#0b1120",
   "categories": ["productivity", "utilities"],
-  "related_applications": [
-    {
-      "platform": "webapp",
-      "url": "https://vinnertech.github.io/V-Smart/manifest.json"
-    }
-  ],
   "icons": [
     {
       "src": "./icons/icon-192.png",

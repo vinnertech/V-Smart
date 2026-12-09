@@ -435,7 +435,6 @@ window.SPT.OfficeCodeStudio = (() => {
           <span class="badge bg-light text-dark fw-semibold">${filesCache.length} Files / Projects</span>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-2">
-          <button type="button" class="btn btn-sm btn-warning fw-bold text-dark" id="osOpenCompilerBtn"><i class="bi bi-terminal-fill me-1"></i>Code Compiler (15 Langs)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewDocxBtn"><i class="bi bi-file-earmark-word text-primary me-1"></i>New Word (.docx)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewXlsxBtn"><i class="bi bi-file-earmark-spreadsheet text-success me-1"></i>New Excel (.xlsx)</button>
           <button type="button" class="btn btn-sm btn-light fw-semibold" id="osNewWebBtn"><i class="bi bi-code-square text-warning me-1"></i>New Web Project</button>
@@ -578,17 +577,13 @@ window.SPT.OfficeCodeStudio = (() => {
         createAndOpen(name.trim(), 'project', JSON.stringify(proj));
       }
     });
-    container.querySelector('#osOpenCompilerBtn')?.addEventListener('click', () => openCompilerPlayground());
-
     container.querySelector('#osNewTxtBtn')?.addEventListener('click', () => {
-      const name = window.prompt('Filename (.py, .c, .cpp, .cs, .java, .go, .js, .ts, .php, .sql, .html, .json, .md):', 'main.py');
+      const name = window.prompt('Filename (.html, .css, .js, .json, .md, .txt):', 'app.js');
       if (!name || !name.trim()) return;
       const ext = (name.trim().split('.').pop() || 'txt').toLowerCase();
-      const langDef = window.SPT.LanguageRegistry?.detectFromFilename(name.trim());
-      const firstTpl = langDef ? Object.values(langDef.templates || {})[0] || '' : '';
-      const type = ['html', 'css', 'js', 'ts', 'py', 'c', 'cpp', 'cs', 'java', 'php', 'go', 'json', 'md', 'sql', 'xml', 'txt'].includes(ext) ? ext : 'txt';
-      ideBottomTab = ['html', 'css', 'md'].includes(type) ? 'preview' : 'output';
-      createAndOpen(name.trim(), type, firstTpl);
+      const type = ['html', 'css', 'js', 'json', 'md', 'xml', 'txt'].includes(ext) ? ext : 'txt';
+      ideBottomTab = 'preview';
+      createAndOpen(name.trim(), type, '');
     });
 
     container.querySelector('#osNewFolderBtn')?.addEventListener('click', async () => {
@@ -2215,17 +2210,15 @@ window.SPT.OfficeCodeStudio = (() => {
     if (!ideOpenTabs.includes(ideActivePath) && ideActivePath) ideOpenTabs.push(ideActivePath);
 
     const currentText = isProject ? (proj.files[ideActivePath] ?? '') : (file.content || '');
-    const LangReg = window.SPT.LanguageRegistry;
-    const IdeEng = window.SPT.IdeEngine;
-    const detectedLang = LangReg ? LangReg.detectFromFilename(ideActivePath) : { id: 'javascript', name: 'JavaScript', cmMode: getCmMode(ideActivePath), engine: 'worker', offline: true, templates: {} };
-    const activeLang = (ideLangOverride && LangReg) ? LangReg.getById(ideLangOverride) : detectedLang;
-    const langMode = activeLang.cmMode || getCmMode(ideActivePath);
-    const runtimeStatusLabel = IdeEng ? IdeEng.getRuntimeStatus(activeLang.id) : 'Offline';
+    const langMode = getCmMode(ideActivePath);
 
     const buildProjectPreview = () => {
-      if (ideLastResult?.previewHtml) return ideLastResult.previewHtml;
       if (!isProject) {
-        if (file.type === 'html' || activeLang.id === 'html') return currentText;
+        if (file.type === 'html' || ideActivePath.endsWith('.html')) return currentText;
+        if (file.type === 'js' || ideActivePath.endsWith('.js')) {
+          const consoleHook = `<script>(function(){var send=function(t,a){try{parent.postMessage({sptConsole:{type:t,msg:Array.from(a).map(String).join(' ')}},'*');}catch(_){}};var ol=console.log,oe=console.error;console.log=function(){send('log',arguments);ol.apply(console,arguments);};console.error=function(){send('error',arguments);oe.apply(console,arguments);};window.onerror=function(m){send('error',[m]);};})();<\/script>`;
+          return `<!doctype html><html><head><meta charset="utf-8">${consoleHook}</head><body><pre style="font-family:monospace;padding:12px;">JavaScript executed — check Console tab.</pre><script>try{${currentText}}catch(e){console.error(e.message);}<\/script></body></html>`;
+        }
         return `<pre style="font-family:monospace;padding:12px;">${Utils.escapeHtml(currentText)}</pre>`;
       }
       let html = proj.files['index.html'] || allPaths.filter((p) => p.endsWith('.html')).map((p) => proj.files[p])[0] || '<h3>No index.html in project</h3>';
@@ -2240,19 +2233,11 @@ window.SPT.OfficeCodeStudio = (() => {
         <div class="d-flex align-items-center gap-2 min-w-0">
           <button type="button" class="btn btn-sm btn-outline-secondary" id="cdBackBtn"><i class="bi bi-arrow-left me-1"></i>Files</button>
           <span class="fw-bold text-truncate">${Utils.escapeHtml(file.name)}</span>
-          <span class="badge ${activeLang.offline ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} d-none d-sm-inline">${activeLang.offline === true ? 'Offline' : activeLang.offline === false ? 'Cloud' : 'WASM'}</span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1">
-          <select class="form-select form-select-sm" id="cdLangSel" style="width:auto;" title="Programming Language">
-            ${(LangReg ? LangReg.getAll() : [activeLang]).map((l) => `<option value="${l.id}" ${l.id === activeLang.id ? 'selected' : ''}>${Utils.escapeHtml(l.name)}</option>`).join('')}
-          </select>
-          <select class="form-select form-select-sm d-none d-md-block" id="cdTplSel" style="width:auto;" title="Insert Starter Template">
-            <option value="">Templates...</option>
-            ${Object.keys(activeLang.templates || {}).map((t) => `<option value="${Utils.escapeHtml(t)}">${Utils.escapeHtml(t)}</option>`).join('')}
-          </select>
           <button type="button" class="btn btn-sm btn-info text-white fw-semibold" id="cdTopNewFileBtn" title="Create New File in Project"><i class="bi bi-file-earmark-plus me-1"></i>+ File</button>
           <button type="button" class="btn btn-sm btn-primary" id="cdSaveBtn"><i class="bi bi-save me-1"></i>Save</button>
-          <button type="button" class="btn btn-sm btn-success" id="cdRunBtn" ${ideIsRunning ? 'disabled' : ''}><i class="bi bi-play-fill me-1"></i>${ideIsRunning ? 'Running...' : 'Run'}</button>
+          <button type="button" class="btn btn-sm btn-success" id="cdRunBtn"><i class="bi bi-play-fill me-1"></i>Run</button>
           <button type="button" class="btn btn-sm btn-danger" id="cdStopBtn" ${ideIsRunning ? '' : 'disabled'} title="Stop Execution"><i class="bi bi-stop-fill"></i></button>
           <button type="button" class="btn btn-sm btn-warning fw-semibold" id="cdZipBtn"><i class="bi bi-file-earmark-zip me-1"></i>ZIP</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="cdToggleSideBtn" title="Toggle Explorer"><i class="bi bi-layout-sidebar"></i></button>
@@ -2405,18 +2390,14 @@ window.SPT.OfficeCodeStudio = (() => {
               <textarea class="form-control font-monospace border-0 rounded-0" id="cdFallbackEd" rows="14" style="background:${ideDarkTheme ? '#1e1e1e' : '#ffffff'};color:${ideDarkTheme ? '#d4d4d4' : '#1e293b'};font-size:${ideFontSize}px;">${Utils.escapeHtml(currentText)}</textarea>
             </div>
 
-            <!-- Bottom Panel: Output | Input (stdin) | Preview | Console | Runtimes -->
+            <!-- Bottom Panel: Preview | Console -->
             <div class="border-top border-secondary bg-dark p-2">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 ${ideBottomOpen ? 'mb-1' : ''}">
                 <div class="btn-group btn-group-sm flex-wrap">
-                  <button type="button" class="btn ${ideBottomTab === 'output' ? 'btn-primary' : 'btn-outline-secondary'}" data-cdbot="output">Output</button>
-                  <button type="button" class="btn ${ideBottomTab === 'stdin' ? 'btn-primary' : 'btn-outline-secondary'}" data-cdbot="stdin">Input</button>
                   <button type="button" class="btn ${ideBottomTab === 'preview' ? 'btn-primary' : 'btn-outline-secondary'}" data-cdbot="preview">Preview</button>
                   <button type="button" class="btn ${ideBottomTab === 'console' ? 'btn-primary' : 'btn-outline-secondary'}" data-cdbot="console">Console (${ideConsoleLogs.length})</button>
-                  <button type="button" class="btn ${ideBottomTab === 'runtimes' ? 'btn-primary' : 'btn-outline-secondary'}" data-cdbot="runtimes">Runtimes</button>
                 </div>
                 <div class="d-flex align-items-center gap-1">
-                  ${ideBottomOpen && ideBottomTab === 'output' ? '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="cdClearOutBtn">Clear</button>' : ''}
                   ${ideBottomOpen && ideBottomTab === 'preview' ? `
                     <div class="btn-group btn-group-sm">
                       <button type="button" class="btn ${idePreviewMode === 'desktop' ? 'btn-info text-white' : 'btn-outline-secondary'}" data-cdvp="desktop">Desk</button>
@@ -2426,31 +2407,9 @@ window.SPT.OfficeCodeStudio = (() => {
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="cdToggleBottomBtn" title="Toggle Bottom Panel"><i class="bi ${ideBottomOpen ? 'bi-chevron-down' : 'bi-chevron-up'}"></i></button>
                 </div>
               </div>
-              ${ideBottomOpen ? (ideBottomTab === 'output' ? `
-                <div id="cdOutputBox" class="font-monospace small p-2 rounded" style="background:#0d1117;min-height:110px;max-height:210px;overflow:auto;">
-                  ${ideIsRunning ? '<div class="text-info">Executing code...</div>' : ideLastResult ? `
-                    <div class="d-flex flex-wrap gap-2 mb-1 pb-1 border-bottom border-secondary text-secondary" style="font-size:0.72rem;">
-                      <span class="badge ${ideLastResult.ok ? 'bg-success' : 'bg-danger'}">Exit: ${ideLastResult.exitCode}</span>
-                      <span>${Utils.escapeHtml(ideLastResult.engine || '')} ${ideLastResult.runtimeVersion ? `(${Utils.escapeHtml(ideLastResult.runtimeVersion)})` : ''}</span>
-                      <span>${ideLastResult.durationMs}ms • ${Utils.escapeHtml(ideLastResult.mode || '')}</span>
-                    </div>
-                    ${ideLastResult.stdout ? `<pre class="mb-1 text-light" style="white-space:pre-wrap;">${Utils.escapeHtml(ideLastResult.stdout)}</pre>` : ''}
-                    ${ideLastResult.stderr ? `<pre class="mb-0 text-danger" style="white-space:pre-wrap;">${Utils.escapeHtml(ideLastResult.stderr)}</pre>` : ''}
-                    ${!ideLastResult.stdout && !ideLastResult.stderr ? '<div class="text-muted">(Program finished with empty output)</div>' : ''}
-                  ` : '<div class="text-muted">Click <strong>Run</strong> (or Ctrl+Enter) to execute your program.</div>'}
-                </div>
-              ` : ideBottomTab === 'stdin' ? `
-                <textarea class="form-control form-control-sm font-monospace bg-black text-light border-secondary" id="cdStdinBox" rows="4" placeholder="Enter Standard Input (stdin) lines here before clicking Run...">${Utils.escapeHtml(ideStdin)}</textarea>
-              ` : ideBottomTab === 'preview' ? `
+              ${ideBottomOpen ? (ideBottomTab !== 'console' ? `
                 <div class="d-flex justify-content-center bg-secondary-subtle rounded p-1">
                   <iframe id="cdPreviewFrame" sandbox="allow-scripts" style="border:0;border-radius:6px;background:#fff;height:210px;width:${idePreviewMode === 'mobile' ? '375px' : '100%'};"></iframe>
-                </div>
-              ` : ideBottomTab === 'runtimes' ? `
-                <div class="table-responsive" style="max-height:190px;overflow:auto;">
-                  <table class="table table-dark table-sm small mb-0">
-                    <thead><tr><th>Language</th><th>Engine</th><th>Offline</th><th>Status</th></tr></thead>
-                    <tbody>${(LangReg ? LangReg.getAll() : []).map((l) => `<tr><td>${Utils.escapeHtml(l.name)}</td><td>${Utils.escapeHtml(l.engine)}</td><td>${l.offline === true ? 'Yes' : l.offline === false ? 'No (Cloud)' : l.offline}</td><td>${IdeEng ? Utils.escapeHtml(IdeEng.getRuntimeStatus(l.id)) : '-'}</td></tr>`).join('')}</tbody>
-                  </table>
                 </div>
               ` : `
                 <div id="cdConsoleBox" class="font-monospace small p-2 rounded" style="background:#111;max-height:170px;overflow:auto;">
@@ -2477,7 +2436,7 @@ window.SPT.OfficeCodeStudio = (() => {
 
         <!-- Status Bar -->
         <div class="spt-vscode-statusbar">
-          <span><i class="bi bi-code-slash me-1"></i>${Utils.escapeHtml(activeLang.name)} • ${Utils.escapeHtml(ideActivePath)} • ${Utils.escapeHtml(runtimeStatusLabel)}</span>
+          <span><i class="bi bi-code-slash me-1"></i>${Utils.escapeHtml(ideActivePath)} • Offline</span>
           <span id="cdCursorPos">Ln 1, Col 1 • UTF-8 • Spaces: 2 • ${ideDirtyPaths.size ? 'Unsaved' : 'Saved'}</span>
         </div>
       </div>
@@ -2589,39 +2548,11 @@ window.SPT.OfficeCodeStudio = (() => {
       ideDirtyPaths.add(ideActivePath);
       renderView();
     });
-    container.querySelector('#cdRunBtn')?.addEventListener('click', async () => {
+    container.querySelector('#cdRunBtn')?.addEventListener('click', () => {
       syncBuffer();
-      const code = getEditorValue();
-      const isWebHtml = activeLang.id === 'html' || activeLang.id === 'css';
-      if (isWebHtml && (isProject || file.type === 'html')) {
-        ideConsoleLogs = [];
-        ideBottomTab = 'preview';
-        ideBottomOpen = true;
-        renderView();
-        return;
-      }
-      if (!IdeEng) { Utils.showToast('Execution engine loading...', 'warning'); return; }
-      ideIsRunning = true;
-      ideBottomTab = 'output';
+      ideConsoleLogs = [];
+      ideBottomTab = 'preview';
       ideBottomOpen = true;
-      renderView();
-
-      const extraFiles = isProject
-        ? Object.entries(proj.files)
-            .filter(([p]) => p.endsWith(`.${activeLang.ext}`) || p === ideActivePath)
-            .map(([name, content]) => ({ name: name === ideActivePath ? name.split('/').pop() : name, content }))
-        : [];
-      const res = await IdeEng.execute({
-        languageId: activeLang.id,
-        code,
-        filename: ideActivePath.split('/').pop(),
-        files: extraFiles,
-        stdin: ideStdin,
-        onStatus: (msg) => Utils.showToast(msg, 'info')
-      });
-      ideIsRunning = false;
-      ideLastResult = res;
-      if (res.previewHtml) ideBottomTab = 'preview';
       renderView();
     });
     container.querySelector('#cdToggleSideBtn')?.addEventListener('click', () => { syncBuffer(); ideSidebarOpen = !ideSidebarOpen; renderView(); });
@@ -2909,50 +2840,10 @@ window.SPT.OfficeCodeStudio = (() => {
     return { imported };
   }
 
-  async function openCompilerPlayground() {
-    let existing = filesCache.find((f) => f.name === 'Code Compiler Playground' && f.type === 'project');
-    if (!existing) {
-      const LangReg = window.SPT.LanguageRegistry;
-      const getTpl = (id) => Object.values(LangReg?.getById(id)?.templates || {})[0] || '';
-      const proj = {
-        files: {
-          'app.js': getTpl('javascript'),
-          'main.py': getTpl('python'),
-          'main.c': getTpl('c'),
-          'main.cpp': getTpl('cpp'),
-          'Main.java': getTpl('java'),
-          'Program.cs': getTpl('csharp'),
-          'main.go': getTpl('go'),
-          'index.php': getTpl('php'),
-          'query.sql': getTpl('sql')
-        }
-      };
-      existing = {
-        id: Utils.generateId('wsf'),
-        folderId: 'root',
-        name: 'Code Compiler Playground',
-        type: 'project',
-        content: JSON.stringify(proj),
-        size: 0,
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      await saveFileRecord(existing);
-    }
-    activeFileId = existing.id;
-    ideOpenTabs = ['app.js', 'main.py', 'main.c'];
-    ideActivePath = 'app.js';
-    ideBottomTab = 'output';
-    ideBottomOpen = true;
-    ideLangOverride = '';
-    renderView();
-  }
-
   return {
     init,
     reload,
     renderView,
-    openCompilerPlayground,
     getFiles: () => filesCache,
     getFolders: () => foldersCache,
     evaluateFormula,

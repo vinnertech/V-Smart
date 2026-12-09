@@ -43,7 +43,6 @@ window.SPT.Dashboard = (() => {
     { id: 'cal', cat: 'productivity', label: 'Calendar & Alarm', icon: 'bi-calendar-event', tone: 'spt-tile-blue', nav: 'calendar' },
     { id: 'conv', cat: 'productivity', label: 'Converter Studio', icon: 'bi-arrow-left-right', tone: 'spt-tile-cyan', nav: 'converter-studio' },
     { id: 'office', cat: 'productivity', label: 'Office & Code', icon: 'bi-folder2-open', tone: 'spt-tile-purple', nav: 'office-studio' },
-    { id: 'compiler', cat: 'productivity', label: 'Code Compiler', icon: 'bi-terminal-fill', tone: 'spt-tile-blue', action: 'open-compiler' },
     { id: 'aarti', cat: 'devotional', label: 'Aarti Sangrah', emoji: '🙏', tone: 'spt-tile-saffron', nav: 'aarti' },
     { id: 'bkp', cat: 'productivity', label: 'Create Backup', icon: 'bi-cloud-arrow-down', tone: 'spt-tile-cyan', action: 'backup' },
     { id: 'hist', cat: 'productivity', label: 'View History', icon: 'bi-clock-history', tone: 'spt-tile-gray', nav: 'calc-history' }
@@ -434,9 +433,6 @@ window.SPT.Dashboard = (() => {
             window.SPT.Links.openNewLinkForm();
           } else if (act === 'backup') {
             window.SPT.Backup.exportFullJson();
-          } else if (act === 'open-compiler') {
-            await window.SPT.App.navigate('office-studio');
-            window.SPT.OfficeCodeStudio?.openCompilerPlayground?.();
           }
         });
       });

@@ -5,10 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#4f46e5">
   <meta name="description" content="V-SmartApp by VinnerTECH - Offline-first Smart Calculator, 22 Financial & Utility Tools, Rich Notes, Smart Link Saver, Calendar & Visiting Cards PWA.">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="V-SmartApp">
   <title>V-SmartApp — by VinnerTECH</title>
+
+  <script>
+    window.__vsmartDeferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__vsmartDeferredPrompt = e;
+    });
+  </script>
 
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="manifest" href="./manifest.json">
@@ -247,11 +256,12 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <p class="small text-muted">Safari on iOS does not support automatic install prompts. Follow these steps to add the app to your Home Screen:</p>
-          <ol class="small ps-3 mb-0">
-            <li class="mb-2">Tap the <strong>Share</strong> button <i class="bi bi-box-arrow-up"></i> in Safari's toolbar.</li>
+          <p class="small text-muted mb-2">iPhone / iPad requires adding the app via the browser Share menu:</p>
+          <ol class="small ps-3 mb-2">
+            <li class="mb-2">Open this page in <strong>Safari</strong> (or tap <strong>Share</strong> <i class="bi bi-box-arrow-up"></i> in the Chrome address bar).</li>
+            <li class="mb-2">Tap the <strong>Share</strong> button <i class="bi bi-box-arrow-up"></i> at the bottom of Safari.</li>
             <li class="mb-2">Scroll down and tap <strong>Add to Home Screen</strong> <i class="bi bi-plus-square"></i>.</li>
-            <li>Tap <strong>Add</strong> in the top-right corner.</li>
+            <li>Tap <strong>Add</strong> in the top-right corner to install <strong>V-SmartApp</strong>.</li>
           </ol>
         </div>
         <div class="modal-footer">
@@ -326,8 +336,6 @@
   <script defer src="./js/aarti.js"></script>
   <script defer src="./js/studio-core.js"></script>
   <script defer src="./js/converter-studio.js"></script>
-  <script defer src="./js/ide/language-registry.js"></script>
-  <script defer src="./js/ide/execution-engine.js"></script>
   <script defer src="./js/office-studio.js"></script>
   <script defer src="./js/dashboard.js"></script>
   <script defer src="./js/backup.js"></script>

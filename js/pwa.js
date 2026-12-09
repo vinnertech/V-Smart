@@ -7,8 +7,13 @@ window.SPT.PWA = (() => {
   'use strict';
 
   const { Utils } = window.SPT;
-  let deferredPrompt = null;
+  let deferredPrompt = window.__vsmartDeferredPrompt || null;
   let installedRelated = false;
+
+  function isIOS() {
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
 
   function isStandalone() {
     return (
@@ -20,9 +25,7 @@ window.SPT.PWA = (() => {
   }
 
   function isAppInstalled() {
-    if (isStandalone()) return true;
-    if (installedRelated) return true;
-    return false;
+    return isStandalone() || installedRelated;
   }
 
   function updateInstallButtonsVisibility() {
@@ -33,42 +36,49 @@ window.SPT.PWA = (() => {
     if (sideBtn) sideBtn.classList.toggle('d-none', !visible);
   }
 
-  async function detectRelatedInstalledApps() {
-    if (typeof navigator.getInstalledRelatedApps === 'function') {
-      try {
-        const apps = await navigator.getInstalledRelatedApps();
-        if (Array.isArray(apps) && apps.length > 0) {
-          installedRelated = true;
-          updateInstallButtonsVisibility();
-          return true;
-        }
-      } catch (_) {}
+  function showIosInstallGuide() {
+    const iosModal = document.getElementById('sptIosGuideModal');
+    if (iosModal && window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(iosModal).show();
+    } else {
+      Utils.showToast('Tap Share -> Add to Home Screen -> Add to install V-SmartApp on iPhone/iPad.', 'info');
     }
-    return false;
   }
 
   async function triggerInstall() {
     if (isAppInstalled()) {
-      Utils.showToast('VinnerTECH is already installed on this device.', 'info');
+      Utils.showToast('V-SmartApp is already installed on this device.', 'info');
       updateInstallButtonsVisibility();
       return;
     }
-    if (!deferredPrompt) {
+
+    if (isIOS()) {
+      showIosInstallGuide();
+      return;
+    }
+
+    const promptEvt = deferredPrompt || window.__vsmartDeferredPrompt;
+    if (!promptEvt) {
       if (!window.isSecureContext || window.location.protocol === 'file:') {
         Utils.showToast('PWA installation requires HTTPS (GitHub Pages) or http://localhost.', 'warning');
       } else {
-        Utils.showToast('Click the Install icon in your browser address bar or browser menu (⋮ → Install VinnerTECH).', 'info');
+        Utils.showToast('Tap your browser menu (⋮) -> "Install app" or "Add to Home screen" to install V-SmartApp.', 'info');
       }
       return;
     }
 
     // Trigger browser's native 1-tap Add to Home Screen / Install dialog directly
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
+    try {
+      await promptEvt.prompt();
+      const { outcome } = await promptEvt.userChoice;
       deferredPrompt = null;
-      installedRelated = true;
-      updateInstallButtonsVisibility();
+      window.__vsmartDeferredPrompt = null;
+      if (outcome === 'accepted') {
+        installedRelated = true;
+        updateInstallButtonsVisibility();
+      }
+    } catch (_) {
+      Utils.showToast('Tap your browser menu (⋮) -> "Install app" to install V-SmartApp.', 'info');
     }
   }
 
@@ -169,21 +179,26 @@ window.SPT.PWA = (() => {
     window.addEventListener('offline', syncOnlineStatus);
     syncOnlineStatus();
 
-    updateInstallButtonsVisibility();
-    await detectRelatedInstalledApps();
-    registerServiceWorker();
-
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPrompt = e;
+      window.__vsmartDeferredPrompt = e;
       if (!isAppInstalled()) {
         updateInstallButtonsVisibility();
         maybeShowInstallPromotion();
       }
     });
 
+    updateInstallButtonsVisibility();
+    registerServiceWorker();
+
+    if (deferredPrompt && !isAppInstalled()) {
+      maybeShowInstallPromotion();
+    }
+
     window.addEventListener('appinstalled', () => {
       deferredPrompt = null;
+      window.__vsmartDeferredPrompt = null;
       installedRelated = true;
       updateInstallButtonsVisibility();
       const modalEl = document.getElementById('sptInstallModal');
@@ -191,7 +206,7 @@ window.SPT.PWA = (() => {
         const inst = window.bootstrap.Modal.getInstance(modalEl);
         if (inst) inst.hide();
       }
-      Utils.showToast('VinnerTECH added to your Home Screen!', 'success');
+      Utils.showToast('V-SmartApp added to your Home Screen!', 'success');
     });
 
     document.getElementById('topbarInstallBtn')?.addEventListener('click', triggerInstall);
