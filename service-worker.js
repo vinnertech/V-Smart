@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v3.0.1';
+const CACHE_VERSION = 'vsmart-v3.0.2';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -41,6 +41,8 @@ const APP_SHELL_ASSETS = [
   './js/aarti.js',
   './js/studio-core.js',
   './js/converter-studio.js',
+  './js/ide/language-registry.js',
+  './js/ide/execution-engine.js',
   './js/office-studio.js',
   './vendor/pdf-lib.min.js',
   './vendor/jszip.min.js',
