@@ -129,14 +129,14 @@ window.SPT.Aarti = (() => {
     const filtered = getFilteredItems();
 
     const sectionItems = (sec) => items.filter((i) => i.section === sec);
+    const isAartiMode = activeTab === 'marathi-aarti' || activeTab === 'hindi-aarti';
     const tabs = [
-      { id: 'marathi-aarti', label: `🪔 मराठी आरती (${sectionItems('marathi-aarti').length})` },
-      { id: 'hindi-aarti', label: `🪔 हिंदी आरती (${sectionItems('hindi-aarti').length})` },
-      { id: 'mantra', label: `🕉️ मंत्र (${sectionItems('mantra').length})` },
-      { id: 'stotra', label: `🛕 स्तोत्र (${sectionItems('stotra').length})` },
-      { id: 'haripath', label: `📖 हरिपाठ (${sectionItems('haripath').length})` },
-      { id: 'favorites', label: `⭐ आवडते (${favorites.length})` },
-      { id: 'chanting', label: '📿 जप माळ' }
+      { id: 'marathi-aarti', active: isAartiMode, label: `🪔 आरती (${sectionItems('marathi-aarti').length + sectionItems('hindi-aarti').length})` },
+      { id: 'mantra', active: activeTab === 'mantra', label: `🕉️ मंत्र (${sectionItems('mantra').length})` },
+      { id: 'stotra', active: activeTab === 'stotra', label: `🛕 स्तोत्र (${sectionItems('stotra').length})` },
+      { id: 'haripath', active: activeTab === 'haripath', label: `📖 हरिपाठ (${sectionItems('haripath').length})` },
+      { id: 'favorites', active: activeTab === 'favorites', label: `⭐ आवडते (${favorites.length})` },
+      { id: 'chanting', active: activeTab === 'chanting', label: '📿 जप माळ' }
     ];
 
     const showDeityBar = ['marathi-aarti', 'hindi-aarti', 'stotra'].includes(activeTab);
@@ -149,18 +149,29 @@ window.SPT.Aarti = (() => {
             <div class="d-flex align-items-center gap-3 min-w-0">
               <div class="spt-aarti-om-badge">ॐ</div>
               <div class="min-w-0">
-                <h5 class="fw-bold mb-0 text-truncate">।। श्री मराठी आरती संग्रह ।।</h5>
-                <div class="small opacity-75 text-truncate">${items.length} आरत्या, मंत्र, स्तोत्रे, हरिपाठ व जप माळ</div>
+                <h5 class="fw-bold mb-0 text-truncate">।। श्री आरती संग्रह व हिंदू स्तोत्र ।।</h5>
+                <div class="small opacity-75 text-truncate">मराठी आरती • हिंदी आरती • मंत्र • स्तोत्र • हरिपाठ • जप माळ</div>
               </div>
             </div>
             <span class="badge bg-warning text-dark fw-bold flex-shrink-0">Offline</span>
           </div>
           <div class="spt-aarti-sec-tabs" role="tablist">
             ${tabs.map((t) => `
-              <button type="button" class="spt-aarti-sec-btn ${activeTab === t.id ? 'active' : ''}" data-atab="${t.id}">${t.label}</button>
+              <button type="button" class="spt-aarti-sec-btn ${t.active ? 'active' : ''}" data-atab="${t.id}">${t.label}</button>
             `).join('')}
           </div>
         </div>
+
+        ${isAartiMode ? `
+          <div class="d-grid gap-2 mb-3" style="grid-template-columns: 1fr 1fr;">
+            <button type="button" class="btn fw-bold py-2 ${activeTab === 'marathi-aarti' ? 'btn-warning text-dark shadow-sm' : 'btn-outline-secondary'}" data-atab="marathi-aarti">
+              🪔 मराठी आरती (${sectionItems('marathi-aarti').length})
+            </button>
+            <button type="button" class="btn fw-bold py-2 ${activeTab === 'hindi-aarti' ? 'btn-warning text-dark shadow-sm' : 'btn-outline-secondary'}" data-atab="hindi-aarti">
+              🪔 हिंदी आरती (${sectionItems('hindi-aarti').length})
+            </button>
+          </div>
+        ` : ''}
 
         ${activeTab === 'chanting' ? renderChantingHtml() : `
           ${daily && activeTab === 'marathi-aarti' && !searchQuery.trim() && activeCategory === 'all' ? `
