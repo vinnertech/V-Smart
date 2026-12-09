@@ -218,17 +218,32 @@ window.SPT.Email = (() => {
 
     const previewTpl = tplPreviewId ? templatesCache.find((t) => t.id === tplPreviewId) : null;
     const activeQuickTpl = templatesCache.find((t) => t.id === selectedTemplateId) || templatesCache[0] || STARTER_PRESETS[0];
+    const hr = new Date().getHours();
+    const e16Greeting = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+    const e16Date = new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' });
 
     container.innerHTML = `
       ${tplDraft ? renderTemplateFormHtml(tplDraft) : ''}
       ${previewTpl ? renderTemplatePreviewHtml(previewTpl) : ''}
 
+      <!-- CoverGen Welcome Card (Reference: email16.html) -->
+      <div class="spt-e16-welcome mb-3">
+        <div class="small opacity-75 fw-semibold">${e16Greeting}</div>
+        <h4 class="fw-bold mb-1">Email Cover Letter Generator</h4>
+        <div class="small opacity-90 mb-3"><i class="bi bi-calendar3 me-1"></i>${e16Date}</div>
+        <div class="d-flex flex-wrap gap-2">
+          <span class="spt-e16-chip"><i class="bi bi-bookmark"></i>${templatesCache.length} Templates</span>
+          <span class="spt-e16-chip"><i class="bi bi-envelope"></i>${contactsCache.length} Contacts</span>
+          <span class="spt-e16-chip"><i class="bi bi-clock"></i>Last updated: Today</span>
+        </div>
+      </div>
+
       <!-- CoverGen-Style Quick Email Composer & Statistics (Reference: email16.html) -->
       <div class="spt-card p-3 p-md-4 mb-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <div>
-            <h5 class="fw-bold mb-0"><i class="bi bi-envelope-paper-fill text-primary me-2"></i>Quick Email Composer</h5>
-            <small class="text-muted">${templatesCache.length} Templates • ${contactsCache.length} Contacts • Opens your email app via <code>mailto:</code></small>
+            <h5 class="fw-bold mb-0"><i class="bi bi-envelope-paper-fill text-primary me-2"></i>Email Templates &amp; Composer</h5>
+            <small class="text-muted">Select a template tab below or compose custom email • Opens your email client via <code>mailto:</code></small>
           </div>
           <div class="d-flex flex-wrap gap-1" id="ecQuickTplPills">
             ${(templatesCache.length ? templatesCache : STARTER_PRESETS).slice(0, 6).map((t, i) => `
@@ -248,28 +263,35 @@ window.SPT.Email = (() => {
           </div>
           <div class="col-12">
             <label class="form-label small fw-semibold mb-1">Email Body</label>
-            <textarea class="form-control form-control-sm" id="ecQuickBody" rows="5">${Utils.escapeHtml(activeQuickTpl?.body || '')}</textarea>
+            <textarea class="form-control form-control-sm" id="ecQuickBody" rows="6">${Utils.escapeHtml(activeQuickTpl?.body || '')}</textarea>
+            <div class="d-flex justify-content-between align-items-center mt-1 small text-muted">
+              <span><i class="bi bi-lightbulb text-warning me-1"></i>Tip: Personalize your email for better response rates.</span>
+              <span id="ecBodyCounter">0 chars | 0 words | 0 lines</span>
+            </div>
           </div>
         </div>
 
         <!-- 6-Card Statistics Grid (Reference: email16.html) -->
         <div class="row g-2 mb-3 small text-center" id="ecStatsGrid">
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatChars">0</div><div class="text-muted" style="font-size:0.7rem;">Characters</div></div></div>
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatWords">0</div><div class="text-muted" style="font-size:0.7rem;">Words</div></div></div>
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatLines">0</div><div class="text-muted" style="font-size:0.7rem;">Lines</div></div></div>
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold text-truncate" id="ecStatTpl">${Utils.escapeHtml(activeQuickTpl?.name || 'Custom')}</div><div class="text-muted" style="font-size:0.7rem;">Template</div></div></div>
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatRead">1m</div><div class="text-muted" style="font-size:0.7rem;">Read Time</div></div></div>
-          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold text-success" id="ecStatScore">80%</div><div class="text-muted" style="font-size:0.7rem;">Email Score</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold" id="ecStatChars">0</div><div class="text-muted" style="font-size:0.7rem;">Characters</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold" id="ecStatWords">0</div><div class="text-muted" style="font-size:0.7rem;">Words</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold" id="ecStatLines">0</div><div class="text-muted" style="font-size:0.7rem;">Lines</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold text-truncate" id="ecStatTpl">${Utils.escapeHtml(activeQuickTpl?.name || 'Custom')}</div><div class="text-muted" style="font-size:0.7rem;">Template</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold" id="ecStatRead">1m</div><div class="text-muted" style="font-size:0.7rem;">Read Time</div></div></div>
+          <div class="col-4 col-md-2"><div class="spt-e16-stat"><div class="fw-bold text-success" id="ecStatScore">80%</div><div class="text-muted" style="font-size:0.7rem;">Email Score</div></div></div>
         </div>
 
-        <!-- Quick Actions -->
-        <div class="d-flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary btn-sm" id="ecSendBtn"><i class="bi bi-envelope-arrow-up me-1"></i>Send Draft</button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecCopyBtn"><i class="bi bi-clipboard me-1"></i>Copy</button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecExportTxtBtn"><i class="bi bi-download me-1"></i>Export TXT</button>
-          <button type="button" class="btn btn-outline-primary btn-sm" id="ecSaveTplBtn"><i class="bi bi-bookmark-plus me-1"></i>Save as Template</button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecShareBtn"><i class="bi bi-share me-1"></i>Share</button>
+        <!-- Quick Actions (8-Button Grid matching email16.html) -->
+        <div class="row g-2">
+          <div class="col-3 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-secondary w-100 spt-e16-action-btn" id="ecCopyBtn"><i class="bi bi-clipboard"></i><span>Copy</span></button></div>
+          <div class="col-3 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-secondary w-100 spt-e16-action-btn" id="ecPreviewBtn"><i class="bi bi-eye"></i><span>Preview</span></button></div>
+          <div class="col-3 col-md-auto flex-md-fill"><button type="button" class="btn btn-primary w-100 spt-e16-action-btn" id="ecSendBtn"><i class="bi bi-envelope-arrow-up"></i><span>Send</span></button></div>
+          <div class="col-3 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-secondary w-100 spt-e16-action-btn" id="ecExportTxtBtn"><i class="bi bi-download"></i><span>Export</span></button></div>
+          <div class="col-4 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-primary w-100 spt-e16-action-btn" id="ecSaveTplBtn"><i class="bi bi-bookmark-plus"></i><span>Save Tpl</span></button></div>
+          <div class="col-4 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-secondary w-100 spt-e16-action-btn" id="ecResetBtn"><i class="bi bi-arrow-counterclockwise"></i><span>Reset</span></button></div>
+          <div class="col-4 col-md-auto flex-md-fill"><button type="button" class="btn btn-outline-secondary w-100 spt-e16-action-btn" id="ecShareBtn"><i class="bi bi-share"></i><span>Share</span></button></div>
         </div>
+        <div id="ecLivePreviewBox" class="d-none mt-3 p-3 rounded-3 bg-body-tertiary border"></div>
       </div>
 
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -502,6 +524,7 @@ window.SPT.Email = (() => {
       if (/regards|thanks|sincerely|best/i.test(bodyTxt)) score += 15;
       const setTxt = (id, v) => { const el = container.querySelector(`#${id}`); if (el) el.textContent = v; };
       setTxt('ecSubCount', `(${sub.length} chars)`);
+      setTxt('ecBodyCounter', `${bodyTxt.length} chars | ${words} words | ${lines} lines`);
       setTxt('ecStatChars', String(bodyTxt.length));
       setTxt('ecStatWords', String(words));
       setTxt('ecStatLines', String(lines));
@@ -559,6 +582,33 @@ window.SPT.Email = (() => {
       selectedTemplateId = rec.id;
       Utils.showToast('Saved as new email template', 'success');
       renderTemplatesView();
+    });
+    container.querySelector('#ecPreviewBtn')?.addEventListener('click', () => {
+      const box = container.querySelector('#ecLivePreviewBox');
+      if (!box) return;
+      const to = container.querySelector('#ecQuickTo')?.value.trim() || '(No recipient)';
+      const sub = container.querySelector('#ecQuickSub')?.value || '(No subject)';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      box.classList.toggle('d-none');
+      box.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong class="small text-primary"><i class="bi bi-eye me-1"></i>Email Preview</strong>
+          <button type="button" class="btn-close btn-sm" id="ecClosePrevBtn"></button>
+        </div>
+        <div class="small text-muted mb-1"><strong>To:</strong> ${Utils.escapeHtml(to)}</div>
+        <div class="fw-bold mb-2"><strong>Subject:</strong> ${Utils.escapeHtml(sub)}</div>
+        <div class="small" style="white-space:pre-line;">${Utils.escapeHtml(bodyTxt)}</div>
+      `;
+      box.querySelector('#ecClosePrevBtn')?.addEventListener('click', () => box.classList.add('d-none'));
+    });
+    container.querySelector('#ecResetBtn')?.addEventListener('click', () => {
+      const t = templatesCache.find((x) => x.id === selectedTemplateId) || templatesCache[0] || STARTER_PRESETS[0];
+      if (!t) return;
+      container.querySelector('#ecQuickTo').value = t.to || '';
+      container.querySelector('#ecQuickSub').value = t.subject || '';
+      container.querySelector('#ecQuickBody').value = t.body || '';
+      updateQuickStats();
+      Utils.showToast('Reset to template', 'info');
     });
     container.querySelector('#ecShareBtn')?.addEventListener('click', async () => {
       const sub = container.querySelector('#ecQuickSub')?.value || '';

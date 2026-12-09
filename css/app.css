@@ -977,3 +977,239 @@ body.is-offline .spt-offline-bar {
     padding: 0 !important;
   }
 }
+
+/* ==================== HINDU SPIRITUAL AARTI SANGRAH THEME ==================== */
+.spt-aarti-shell {
+  --sp-primary: #d84315;
+  --sp-primary-dark: #8f2600;
+  --sp-accent: #c9992a;
+  --sp-bg: #fdf6e9;
+  --sp-card: #fffdf8;
+  --sp-text: #2e1a0e;
+  --sp-muted: #7a5b45;
+  --sp-border: #eeddc2;
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  border-radius: 20px;
+  padding: 14px;
+  border: 1px solid var(--sp-border);
+}
+
+[data-bs-theme="dark"] .spt-aarti-shell {
+  --sp-primary: #ff6f3a;
+  --sp-primary-dark: #ffd79a;
+  --sp-accent: #f4a460;
+  --sp-bg: #16100c;
+  --sp-card: #211812;
+  --sp-text: #f3e8d6;
+  --sp-muted: #bba58e;
+  --sp-border: #3f2d21;
+}
+
+.spt-aarti-hero {
+  background: linear-gradient(135deg, #ef6c00 0%, #bf360c 60%, #8f2600 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 6px 20px rgba(191, 54, 12, 0.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.spt-aarti-om-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 215, 100, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.7rem;
+  color: #ffe082;
+  flex-shrink: 0;
+}
+
+.spt-aarti-sec-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 6px 2px;
+  scrollbar-width: none;
+}
+.spt-aarti-sec-tabs::-webkit-scrollbar { display: none; }
+
+.spt-aarti-sec-btn {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff8ec;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+.spt-aarti-sec-btn.active {
+  background: #fffdf8;
+  color: #8f2600;
+  border-color: #fffdf8;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.spt-aarti-chip-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 4px;
+  scrollbar-width: none;
+}
+.spt-aarti-chip-bar::-webkit-scrollbar { display: none; }
+
+.spt-aarti-chip {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-card);
+  color: var(--sp-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.spt-aarti-chip.active {
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(216, 67, 21, 0.3);
+}
+
+.spt-aarti-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  margin: 14px 0 8px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(216, 67, 21, 0.1), rgba(201, 153, 42, 0.12));
+  border-left: 4px solid var(--sp-primary);
+  color: var(--sp-primary-dark);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.spt-aarti-card {
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: 15px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(150, 90, 30, 0.06);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.spt-aarti-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sp-accent);
+  box-shadow: 0 6px 14px rgba(191, 54, 12, 0.12);
+}
+
+.spt-aarti-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #ffd98a 0%, #c9992a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(201, 153, 42, 0.3);
+}
+
+.spt-aarti-reader-hdr {
+  padding: 20px 16px 14px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(255, 224, 130, 0.25) 0%, transparent 100%);
+  border-bottom: 1px solid var(--sp-border);
+  border-radius: 16px 16px 0 0;
+}
+
+.spt-aarti-verse {
+  text-align: center;
+  font-family: 'Noto Serif Devanagari', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Mangal', serif;
+  line-height: 2.0;
+  margin: 0 auto 14px;
+  max-width: 700px;
+  padding: 16px 18px;
+  background: var(--sp-card);
+  color: var(--sp-text);
+  border-radius: 14px;
+  border: 1px solid var(--sp-border);
+  border-left: 4px solid var(--sp-accent);
+  white-space: pre-line;
+  box-shadow: 0 2px 10px rgba(150, 90, 30, 0.07);
+}
+
+.spt-aarti-reader-sepia .spt-aarti-verse {
+  background: #fbf3e4;
+  color: #3d2c1d;
+  border-color: #e5d3b3;
+  border-left-color: #c9992a;
+}
+
+.spt-aarti-reader-night .spt-aarti-verse {
+  background: #1e1612;
+  color: #f4e9d8;
+  border-color: #3d2c20;
+  border-left-color: #ff9933;
+}
+
+/* ==================== EMAIL16 WELCOME CARD & STATS ==================== */
+.spt-e16-welcome {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #0ea5e9 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 8px 22px rgba(79, 70, 229, 0.22);
+}
+
+.spt-e16-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.spt-e16-stat {
+  border-radius: 14px;
+  padding: 10px 8px;
+  text-align: center;
+  border: 1px solid var(--spt-border);
+  background: var(--spt-card-bg);
+}
+
+.spt-e16-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-height: 60px;
+}

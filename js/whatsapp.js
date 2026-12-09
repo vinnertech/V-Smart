@@ -473,6 +473,12 @@ window.SPT.WhatsApp = (() => {
         </div>
       </div>
 
+      <!-- WhatsApp Connect Tabs (Reference: email16.html) -->
+      <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><button type="button" class="nav-link active fw-semibold">Send</button></li>
+        <li class="nav-item"><button type="button" class="nav-link" id="waSwitchToTplBtn">Message Templates (${templatesCache.length})</button></li>
+      </ul>
+
       <!-- Send Single Message Card (Reference: email16.html) -->
       <div class="spt-card p-3 mb-3">
         <div class="d-flex align-items-center justify-content-between mb-2">
@@ -538,16 +544,17 @@ window.SPT.WhatsApp = (() => {
           </div>
           <div class="col-8 col-md-4 d-flex flex-wrap gap-1 justify-content-end">
             <label class="btn btn-sm btn-whatsapp mb-0">
-              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import CSV/TXT/XLSX
-              <input type="file" id="waImportFile" accept=".csv,.txt,.xlsx,.xls" hidden>
+              <i class="bi bi-file-earmark-arrow-up me-1"></i>Import JSON/CSV/TXT/XLSX
+              <input type="file" id="waImportFile" accept=".json,.csv,.txt,.xlsx,.xls" hidden>
             </label>
             <button type="button" class="btn btn-sm btn-outline-whatsapp" id="waPasteBtn"><i class="bi bi-clipboard-plus me-1"></i>Paste</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="waManualBtn" title="Add Number"><i class="bi bi-telephone-plus"></i></button>
           </div>
           <div class="col-12 d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
-            <span class="small text-muted">Sample Template Files:</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Download Sample WhatsApp CSV</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Download Sample WhatsApp TXT</button>
+            <span class="small text-muted">Sample Files:</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleJsonBtn"><i class="bi bi-filetype-json me-1"></i>Sample JSON</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleCsvBtn"><i class="bi bi-filetype-csv me-1"></i>Sample CSV</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="waSampleTxtBtn"><i class="bi bi-file-text me-1"></i>Sample TXT</button>
           </div>
         </div>
       </div>
@@ -718,12 +725,25 @@ window.SPT.WhatsApp = (() => {
     });
     container.querySelector('#waTplSel')?.addEventListener('change', (e) => { selectedTemplateId = e.target.value; });
 
+    container.querySelector('#waSwitchToTplBtn')?.addEventListener('click', () => {
+      window.SPT.App.navigate('whatsapp-templates');
+    });
+
     container.querySelector('#waImportFile')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const ext = file.name.split('.').pop().toLowerCase();
       let rows = [];
-      if (ext === 'xlsx' || ext === 'xls') {
+      if (ext === 'json') {
+        try {
+          const parsed = JSON.parse(await file.text());
+          const arr = Array.isArray(parsed) ? parsed : (parsed.numbers || []);
+          rows = arr.map((item) => (typeof item === 'string' ? [item] : [item.phone || item.number || '', item.name || '', item.company || '']));
+        } catch (_) {
+          Utils.showToast('Invalid JSON file', 'danger');
+          e.target.value = ''; return;
+        }
+      } else if (ext === 'xlsx' || ext === 'xls') {
         if (typeof window.XLSX === 'undefined') {
           Utils.showToast('XLSX library unavailable offline. Use CSV or TXT.', 'warning');
           e.target.value = ''; return;
@@ -778,6 +798,9 @@ window.SPT.WhatsApp = (() => {
       renderNumbersView();
     });
 
+    container.querySelector('#waSampleJsonBtn')?.addEventListener('click', () => {
+      Utils.downloadFile('sample_whatsapp_numbers.json', JSON.stringify(['+919876543210', '+919123456789'], null, 2), 'application/json;charset=utf-8');
+    });
     container.querySelector('#waSampleCsvBtn')?.addEventListener('click', () => {
       const csv = Utils.toCsv(
         ['phone', 'name', 'company', 'custom_field'],
