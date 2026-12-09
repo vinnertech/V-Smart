@@ -1992,10 +1992,13 @@ window.SPT.OfficeCodeStudio = (() => {
     container.querySelectorAll('[data-shtab]').forEach((b) => b.addEventListener('click', async () => { await persistBook(); activeSheetIdx = Number(b.getAttribute('data-shtab')); resetSelection(0, 0); renderView(); }));
     container.querySelector('#shAddSheetBtn')?.addEventListener('click', async () => {
       await persistBook();
-      book.sheets.push({ name: `Sheet${book.sheets.length + 1}`, rows: [['', '', '', ''], ['', '', '', '']], styles: {} });
+      const blankRows = Array.from({ length: 12 }, () => new Array(6).fill(''));
+      book.sheets.push({ name: `Sheet${book.sheets.length + 1}`, rows: blankRows, styles: {} });
       activeSheetIdx = book.sheets.length - 1;
       resetSelection(0, 0);
-      await persistBook();
+      file.content = JSON.stringify(book);
+      await saveFileRecord(file);
+      Utils.showToast(`Added ${book.sheets[activeSheetIdx].name}`, 'success');
       renderView();
     });
     container.querySelector('#shRenSheetBtn')?.addEventListener('click', async () => {
@@ -2006,7 +2009,8 @@ window.SPT.OfficeCodeStudio = (() => {
       await persistBook();
       book.sheets.push({ name: `${book.sheets[activeSheetIdx].name} Copy`, rows: normRows.map((r) => [...r]), styles: { ...sheet.styles } });
       activeSheetIdx = book.sheets.length - 1;
-      await persistBook();
+      file.content = JSON.stringify(book);
+      await saveFileRecord(file);
       renderView();
     });
     container.querySelector('#shDelSheetBtn')?.addEventListener('click', async () => {
@@ -2014,7 +2018,8 @@ window.SPT.OfficeCodeStudio = (() => {
       book.sheets.splice(activeSheetIdx, 1);
       activeSheetIdx = 0;
       resetSelection(0, 0);
-      await persistBook();
+      file.content = JSON.stringify(book);
+      await saveFileRecord(file);
       renderView();
     });
 

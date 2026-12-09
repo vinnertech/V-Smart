@@ -15,10 +15,12 @@
 
   --spt-bg: #f4f6fb;
   --spt-surface: #ffffff;
+  --spt-card-bg: var(--spt-surface);
   --spt-surface-2: #f8fafc;
   --spt-border: #e2e8f0;
   --spt-text: #0f172a;
   --spt-text-muted: #64748b;
+  --spt-muted: var(--spt-text-muted);
   --spt-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
   --spt-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
 
@@ -228,6 +230,10 @@ html, body {
 
 .spt-view.active {
   display: block;
+}
+
+#view-office-studio.spt-view.active {
+  animation: none;
 }
 
 @keyframes sptFadeIn {
