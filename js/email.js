@@ -217,10 +217,60 @@ window.SPT.Email = (() => {
     list.sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : (b.updatedAt || 0) - (a.updatedAt || 0)));
 
     const previewTpl = tplPreviewId ? templatesCache.find((t) => t.id === tplPreviewId) : null;
+    const activeQuickTpl = templatesCache.find((t) => t.id === selectedTemplateId) || templatesCache[0] || STARTER_PRESETS[0];
 
     container.innerHTML = `
       ${tplDraft ? renderTemplateFormHtml(tplDraft) : ''}
       ${previewTpl ? renderTemplatePreviewHtml(previewTpl) : ''}
+
+      <!-- CoverGen-Style Quick Email Composer & Statistics (Reference: email16.html) -->
+      <div class="spt-card p-3 p-md-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-envelope-paper-fill text-primary me-2"></i>Quick Email Composer</h5>
+            <small class="text-muted">${templatesCache.length} Templates • ${contactsCache.length} Contacts • Opens your email app via <code>mailto:</code></small>
+          </div>
+          <div class="d-flex flex-wrap gap-1" id="ecQuickTplPills">
+            ${(templatesCache.length ? templatesCache : STARTER_PRESETS).slice(0, 6).map((t, i) => `
+              <button type="button" class="btn btn-sm ${(t.id ? t.id === activeQuickTpl?.id : i === 0) ? 'btn-primary' : 'btn-outline-secondary'} rounded-pill px-3" data-ec-pick="${t.id || `preset_${i}`}">${Utils.escapeHtml(t.name)}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold mb-1">To (Recipient Email)</label>
+            <input type="text" class="form-control form-control-sm" id="ecQuickTo" placeholder="recipient@example.com (comma separated)" value="${Utils.escapeHtml(activeQuickTpl?.to || '')}">
+          </div>
+          <div class="col-12 col-md-8">
+            <label class="form-label small fw-semibold mb-1">Subject <span class="text-muted fw-normal" id="ecSubCount">(${(activeQuickTpl?.subject || '').length} chars)</span></label>
+            <input type="text" class="form-control form-control-sm" id="ecQuickSub" value="${Utils.escapeHtml(activeQuickTpl?.subject || '')}">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">Email Body</label>
+            <textarea class="form-control form-control-sm" id="ecQuickBody" rows="5">${Utils.escapeHtml(activeQuickTpl?.body || '')}</textarea>
+          </div>
+        </div>
+
+        <!-- 6-Card Statistics Grid (Reference: email16.html) -->
+        <div class="row g-2 mb-3 small text-center" id="ecStatsGrid">
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatChars">0</div><div class="text-muted" style="font-size:0.7rem;">Characters</div></div></div>
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatWords">0</div><div class="text-muted" style="font-size:0.7rem;">Words</div></div></div>
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatLines">0</div><div class="text-muted" style="font-size:0.7rem;">Lines</div></div></div>
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold text-truncate" id="ecStatTpl">${Utils.escapeHtml(activeQuickTpl?.name || 'Custom')}</div><div class="text-muted" style="font-size:0.7rem;">Template</div></div></div>
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold" id="ecStatRead">1m</div><div class="text-muted" style="font-size:0.7rem;">Read Time</div></div></div>
+          <div class="col-4 col-md-2"><div class="p-2 rounded-3 bg-body-tertiary border"><div class="fw-bold text-success" id="ecStatScore">80%</div><div class="text-muted" style="font-size:0.7rem;">Email Score</div></div></div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary btn-sm" id="ecSendBtn"><i class="bi bi-envelope-arrow-up me-1"></i>Send Draft</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecCopyBtn"><i class="bi bi-clipboard me-1"></i>Copy</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecExportTxtBtn"><i class="bi bi-download me-1"></i>Export TXT</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="ecSaveTplBtn"><i class="bi bi-bookmark-plus me-1"></i>Save as Template</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="ecShareBtn"><i class="bi bi-share me-1"></i>Share</button>
+        </div>
+      </div>
 
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
@@ -436,6 +486,87 @@ window.SPT.Email = (() => {
       tplDraft = null;
       Utils.showToast('Email template saved', 'success');
       renderTemplatesView();
+    });
+
+    container.querySelector('#ecQuickSub')?.addEventListener('input', updateQuickStats);
+    container.querySelector('#ecQuickBody')?.addEventListener('input', updateQuickStats);
+    function updateQuickStats() {
+      const sub = container.querySelector('#ecQuickSub')?.value || '';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      const words = bodyTxt.trim() ? bodyTxt.trim().split(/\s+/).length : 0;
+      const lines = bodyTxt ? bodyTxt.split(/\r?\n/).length : 0;
+      const mins = Math.max(1, Math.ceil(words / 200));
+      let score = 40;
+      if (sub.trim().length >= 5) score += 25;
+      if (words >= 15) score += 20;
+      if (/regards|thanks|sincerely|best/i.test(bodyTxt)) score += 15;
+      const setTxt = (id, v) => { const el = container.querySelector(`#${id}`); if (el) el.textContent = v; };
+      setTxt('ecSubCount', `(${sub.length} chars)`);
+      setTxt('ecStatChars', String(bodyTxt.length));
+      setTxt('ecStatWords', String(words));
+      setTxt('ecStatLines', String(lines));
+      setTxt('ecStatRead', `${mins}m`);
+      setTxt('ecStatScore', `${Math.min(100, score)}%`);
+    }
+    updateQuickStats();
+
+    container.querySelectorAll('[data-ec-pick]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const key = b.getAttribute('data-ec-pick');
+        let t = templatesCache.find((x) => x.id === key);
+        if (!t && key.startsWith('preset_')) t = STARTER_PRESETS[Number(key.replace('preset_', ''))];
+        if (!t) return;
+        if (t.id) selectedTemplateId = t.id;
+        container.querySelector('#ecQuickSub').value = t.subject || '';
+        container.querySelector('#ecQuickBody').value = t.body || '';
+        container.querySelector('#ecStatTpl').textContent = t.name || 'Custom';
+        updateQuickStats();
+      });
+    });
+
+    container.querySelector('#ecSendBtn')?.addEventListener('click', () => {
+      const to = container.querySelector('#ecQuickTo')?.value.trim() || '';
+      const subject = container.querySelector('#ecQuickSub')?.value || '';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyTxt)}`;
+    });
+    container.querySelector('#ecCopyBtn')?.addEventListener('click', () => {
+      const sub = container.querySelector('#ecQuickSub')?.value || '';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      Utils.copyToClipboard(`Subject: ${sub}\n\n${bodyTxt}`, 'Email copied to clipboard');
+    });
+    container.querySelector('#ecExportTxtBtn')?.addEventListener('click', () => {
+      const sub = container.querySelector('#ecQuickSub')?.value || 'email';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      Utils.downloadFile('email-draft.txt', `Subject: ${sub}\n\n${bodyTxt}`, 'text/plain;charset=utf-8');
+    });
+    container.querySelector('#ecSaveTplBtn')?.addEventListener('click', async () => {
+      const name = window.prompt('Save as Template Name:', 'Custom Email');
+      if (!name || !name.trim()) return;
+      const rec = {
+        id: Utils.generateId('etpl'),
+        name: name.trim(),
+        category: 'General',
+        tags: [],
+        subject: container.querySelector('#ecQuickSub')?.value || '',
+        body: container.querySelector('#ecQuickBody')?.value || '',
+        to: container.querySelector('#ecQuickTo')?.value || '',
+        cc: '', bcc: '', senderName: '', favorite: false, pinned: false,
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+      await DB.put(DB.STORES.EMAIL_TEMPLATES, rec);
+      templatesCache.unshift(rec);
+      selectedTemplateId = rec.id;
+      Utils.showToast('Saved as new email template', 'success');
+      renderTemplatesView();
+    });
+    container.querySelector('#ecShareBtn')?.addEventListener('click', async () => {
+      const sub = container.querySelector('#ecQuickSub')?.value || '';
+      const bodyTxt = container.querySelector('#ecQuickBody')?.value || '';
+      if (navigator.share) {
+        try { await navigator.share({ title: sub, text: `${sub}\n\n${bodyTxt}` }); return; } catch (_) {}
+      }
+      Utils.copyToClipboard(`${sub}\n\n${bodyTxt}`, 'Email copied to share');
     });
 
     container.querySelectorAll('[data-tuse]').forEach((b) => {

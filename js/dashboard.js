@@ -25,6 +25,33 @@ window.SPT.Dashboard = (() => {
   ];
 
   let customizing = false;
+  let homeCat = 'all';
+  let homeSearch = '';
+
+  const HOME_TILES = [
+    { id: 'calc', cat: 'productivity', label: 'Calculator', icon: 'bi-calculator', tone: 'spt-tile-blue', nav: 'calculator' },
+    { id: 'tools22', cat: 'productivity', label: '22 Tools', icon: 'bi-grid-3x3-gap-fill', tone: 'spt-tile-purple', action: 'tools22' },
+    { id: 'note', cat: 'productivity', label: 'Create Note', icon: 'bi-journal-plus', tone: 'spt-tile-green', action: 'newNote' },
+    { id: 'link', cat: 'productivity', label: 'Save Link', icon: 'bi-link-45deg', tone: 'spt-tile-cyan', action: 'newLink' },
+    { id: 'etpl', cat: 'communication', label: 'Email Template', icon: 'bi-envelope-plus', tone: 'spt-tile-peach', nav: 'email-templates' },
+    { id: 'elist', cat: 'communication', label: 'Import Email List', icon: 'bi-cloud-arrow-up', tone: 'spt-tile-cyan', nav: 'recipient-lists' },
+    { id: 'wtpl', cat: 'communication', label: 'WA Template', icon: 'bi-whatsapp', tone: 'spt-tile-green', nav: 'whatsapp-templates' },
+    { id: 'wnum', cat: 'communication', label: 'WA Numbers', icon: 'bi-telephone-fill', tone: 'spt-tile-blue', nav: 'whatsapp-numbers' },
+    { id: 'vcf', cat: 'business', label: 'VCF Contacts', icon: 'bi-person-vcard', tone: 'spt-tile-purple', nav: 'vcf-contacts' },
+    { id: 'vcard', cat: 'business', label: 'Visiting Card', icon: 'bi-credit-card-2-front', tone: 'spt-tile-pink', nav: 'visiting-card' },
+    { id: 'erp', cat: 'business', label: 'Billing & POS', icon: 'bi-receipt-cutoff', tone: 'spt-tile-amber', nav: 'billing-erp' },
+    { id: 'cal', cat: 'productivity', label: 'Calendar & Alarm', icon: 'bi-calendar-event', tone: 'spt-tile-blue', nav: 'calendar' },
+    { id: 'aarti', cat: 'devotional', label: 'Aarti Sangrah', emoji: '🙏', tone: 'spt-tile-saffron', nav: 'aarti' },
+    { id: 'bkp', cat: 'productivity', label: 'Create Backup', icon: 'bi-cloud-arrow-down', tone: 'spt-tile-cyan', action: 'backup' },
+    { id: 'hist', cat: 'productivity', label: 'View History', icon: 'bi-clock-history', tone: 'spt-tile-gray', nav: 'calc-history' }
+  ];
+
+  function getGreeting() {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good Morning';
+    if (h < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
 
   function getWidgetConfig() {
     const saved = window.SPT.State?.settings?.dashboardWidgets;
@@ -270,45 +297,71 @@ window.SPT.Dashboard = (() => {
     `;
   }
 
+  function renderHomeTilesGrid() {
+    const q = homeSearch.toLowerCase().trim();
+    const list = HOME_TILES.filter((t) => {
+      if (homeCat !== 'all' && t.cat !== homeCat) return false;
+      if (q && !t.label.toLowerCase().includes(q) && !t.cat.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!list.length) {
+      return '<div class="text-center text-muted small py-3">No matching modules found.</div>';
+    }
+    return `
+      <div class="spt-home-grid">
+        ${list.map((t) => `
+          <button type="button" class="spt-pastel-tile ${t.tone}" ${t.nav ? `data-nav="${t.nav}"` : `data-hact="${t.action}"`}>
+            ${t.emoji ? `<span class="spt-tile-emoji">${t.emoji}</span>` : `<i class="bi ${t.icon}"></i>`}
+            <span>${Utils.escapeHtml(t.label)}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+  }
+
   function renderDashboardView() {
     const container = document.getElementById('view-dashboard');
     if (!container) return;
 
     const widgets = getWidgetConfig();
+    const nowStr = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     container.innerHTML = `
       <div class="spt-hero-banner mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-3">
-          <img src="./icons/vsmart-icon.svg" alt="V-SmartApp" width="46" height="46" class="rounded-3 bg-white p-1 shadow-sm flex-shrink-0">
+          <img src="./icons/vsmart-icon.svg" alt="V-SmartApp" width="52" height="52" class="rounded-4 bg-white p-1 shadow-sm flex-shrink-0">
           <div>
-            <h4 class="fw-bold mb-1">V-SmartApp <span class="fs-6 fw-normal opacity-75">by VinnerTECH</span></h4>
+            <div class="small opacity-75 fw-medium">${getGreeting()} • ${Utils.escapeHtml(nowStr)}</div>
+            <h4 class="fw-bold mb-0">V-SmartApp <span class="fs-6 fw-normal opacity-75">by VinnerTECH</span></h4>
             <div class="small opacity-75">Offline Productivity Suite • <a href="https://vinnertech.github.io/" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-underline">vinnertech.github.io</a></div>
           </div>
         </div>
-        <button type="button" class="btn btn-sm ${customizing ? 'btn-light text-primary fw-semibold' : 'btn-outline-light'}" id="dashCustomizeBtn">
-          <i class="bi bi-sliders me-1"></i>${customizing ? 'Done Customizing' : 'Customize Widgets'}
-        </button>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-light text-primary fw-semibold rounded-pill px-3" data-nav="settings"><i class="bi bi-gear me-1"></i>Settings</button>
+          <button type="button" class="btn btn-sm ${customizing ? 'btn-light text-primary fw-semibold' : 'btn-outline-light'} rounded-pill px-3" id="dashCustomizeBtn">
+            <i class="bi bi-stars me-1"></i>${customizing ? 'Done' : 'Customize Widgets'}
+          </button>
+        </div>
       </div>
 
-      <!-- Quick Actions -->
+      <!-- Module Search & Category Filter + Quick Actions Grid -->
       <div class="spt-card p-3 mb-3">
-        <div class="small fw-bold text-muted text-uppercase mb-2">Quick Actions</div>
-        <div class="spt-quick-actions">
-          <button class="spt-quick-btn" data-nav="calculator"><i class="bi bi-calculator text-primary"></i>Calculator</button>
-          <button class="spt-quick-btn" id="qaToolsHub"><i class="bi bi-grid-3x3-gap-fill text-primary"></i>22 Tools</button>
-          <button class="spt-quick-btn" id="qaNewNote"><i class="bi bi-journal-plus text-success"></i>Create Note</button>
-          <button class="spt-quick-btn" id="qaSaveLink"><i class="bi bi-bookmark-plus text-info"></i>Save Link</button>
-          <button class="spt-quick-btn" data-nav="email-templates"><i class="bi bi-envelope-plus text-warning"></i>Email Template</button>
-          <button class="spt-quick-btn" data-nav="recipient-lists"><i class="bi bi-file-earmark-spreadsheet text-primary"></i>Import Email List</button>
-          <button class="spt-quick-btn" data-nav="whatsapp-templates"><i class="bi bi-whatsapp text-success"></i>WA Template</button>
-          <button class="spt-quick-btn" data-nav="whatsapp-numbers"><i class="bi bi-chat-dots text-success"></i>WA Numbers</button>
-          <button class="spt-quick-btn" data-nav="vcf-contacts"><i class="bi bi-person-vcard text-primary"></i>VCF Contacts</button>
-          <button class="spt-quick-btn" data-nav="visiting-card"><i class="bi bi-credit-card-2-front text-primary"></i>Visiting Card</button>
-          <button class="spt-quick-btn" data-nav="billing-erp"><i class="bi bi-shop-window text-success"></i>Billing &amp; POS</button>
-          <button class="spt-quick-btn" data-nav="calendar"><i class="bi bi-calendar-event text-primary"></i>Calendar &amp; Alarm</button>
-          <button class="spt-quick-btn" id="qaBackup"><i class="bi bi-cloud-arrow-down text-success"></i>Create Backup</button>
-          <button class="spt-quick-btn" data-nav="calc-history"><i class="bi bi-clock-history text-secondary"></i>View History</button>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <div class="small fw-bold text-muted text-uppercase">Quick Actions</div>
+          <input type="search" class="form-control form-control-sm" id="dashModuleSearch" placeholder="Search app modules..." value="${Utils.escapeHtml(homeSearch)}" style="max-width:220px;">
         </div>
+        <div class="d-flex flex-nowrap overflow-auto gap-1 mb-3 pb-1" style="scrollbar-width:thin;">
+          ${[
+            { id: 'all', label: 'All' },
+            { id: 'productivity', label: 'Productivity' },
+            { id: 'communication', label: 'Communication' },
+            { id: 'business', label: 'Business Tools' },
+            { id: 'devotional', label: 'Devotional' }
+          ].map((c) => `
+            <button type="button" class="btn btn-sm flex-shrink-0 rounded-pill px-3 ${homeCat === c.id ? 'btn-primary' : 'btn-outline-secondary'}" data-hcat="${c.id}">${c.label}</button>
+          `).join('')}
+        </div>
+        <div id="dashTilesHost">${renderHomeTilesGrid()}</div>
       </div>
 
       ${customizing ? `
@@ -349,23 +402,46 @@ window.SPT.Dashboard = (() => {
       renderDashboardView();
     });
 
-    container.querySelectorAll('[data-nav]').forEach((el) => {
-      el.addEventListener('click', () => window.SPT.App.navigate(el.getAttribute('data-nav')));
+    const bindTileEvents = (rootEl) => {
+      rootEl.querySelectorAll('[data-nav]').forEach((el) => {
+        el.addEventListener('click', () => window.SPT.App.navigate(el.getAttribute('data-nav')));
+      });
+      rootEl.querySelectorAll('[data-hact]').forEach((el) => {
+        el.addEventListener('click', async () => {
+          const act = el.getAttribute('data-hact');
+          if (act === 'tools22') {
+            await window.SPT.App.navigate('calculator');
+            window.SPT.Calculator.openToolsHub();
+          } else if (act === 'newNote') {
+            await window.SPT.App.navigate('notes');
+            window.SPT.Notes.createNewNote();
+          } else if (act === 'newLink') {
+            await window.SPT.App.navigate('links');
+            window.SPT.Links.openNewLinkForm();
+          } else if (act === 'backup') {
+            window.SPT.Backup.exportFullJson();
+          }
+        });
+      });
+    };
+    bindTileEvents(container);
+
+    container.querySelectorAll('[data-hcat]').forEach((b) => {
+      b.addEventListener('click', () => {
+        homeCat = b.getAttribute('data-hcat');
+        renderDashboardView();
+      });
     });
 
-    container.querySelector('#qaToolsHub')?.addEventListener('click', async () => {
-      await window.SPT.App.navigate('calculator');
-      window.SPT.Calculator.openToolsHub();
+    container.querySelector('#dashModuleSearch')?.addEventListener('input', (e) => {
+      homeSearch = e.target.value;
+      const host = container.querySelector('#dashTilesHost');
+      if (host) {
+        host.innerHTML = renderHomeTilesGrid();
+        bindTileEvents(host);
+      }
     });
-    container.querySelector('#qaNewNote')?.addEventListener('click', () => {
-      window.SPT.App.navigate('notes');
-      window.SPT.Notes.createNewNote();
-    });
-    container.querySelector('#qaSaveLink')?.addEventListener('click', () => {
-      window.SPT.App.navigate('links');
-      window.SPT.Links.openNewLinkForm();
-    });
-    container.querySelector('#qaBackup')?.addEventListener('click', () => window.SPT.Backup.exportFullJson());
+
     container.querySelector('#dashBackupNowBtn')?.addEventListener('click', () => window.SPT.Backup.exportFullJson());
 
     // Quick Calculator

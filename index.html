@@ -24,12 +24,16 @@
 <body>
   <!-- V-SmartApp by VinnerTECH Splash Screen -->
   <div class="spt-splash-screen" id="sptSplashScreen" aria-label="Loading V-SmartApp by VinnerTECH">
-    <div class="spt-splash-card">
-      <img src="./icons/vsmart-logo.svg" alt="V-SmartApp by VinnerTECH" style="max-width: 260px; height: auto; display: block;">
+    <div class="spt-splash-squircle">
+      <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+        <path d="M16 18 L32 48 L48 18" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </div>
-    <div class="fw-semibold fs-6 mb-1" style="letter-spacing: 0.02em;">V-SmartApp</div>
-    <div class="small" style="color: #94a3b8;">by VinnerTECH</div>
-    <div class="spt-splash-loader"><div class="spt-splash-loader-bar"></div></div>
+    <h1 class="fw-bold mb-1" style="font-size: 2.15rem; letter-spacing: -0.02em;">V-SmartApp</h1>
+    <div class="fw-semibold fs-6 mb-1" style="opacity: 0.85;">by VinnerTECH</div>
+    <div class="small" style="opacity: 0.72;">Offline Productivity Suite</div>
+    <div class="spt-splash-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="small mt-4 fw-medium" style="opacity: 0.65; letter-spacing: 0.04em;">Offline • Secure • Productive</div>
   </div>
 
   <div class="spt-offline-bar" id="offlineBanner">
@@ -65,6 +69,7 @@
         <button class="spt-nav-item" data-view="vcf-contacts"><i class="bi bi-person-vcard-fill"></i><span class="spt-nav-label">VCF Contacts</span></button>
         <button class="spt-nav-item" data-view="visiting-card"><i class="bi bi-credit-card-2-front-fill"></i><span class="spt-nav-label">Visiting Card</span></button>
         <button class="spt-nav-item" data-view="billing-erp"><i class="bi bi-shop-window"></i><span class="spt-nav-label">Billing &amp; POS ERP</span></button>
+        <button class="spt-nav-item" data-view="aarti"><i class="bi bi-book-half"></i><span class="spt-nav-label">Aarti Sangrah</span></button>
         <button class="spt-nav-item" data-view="favorites"><i class="bi bi-star-fill"></i><span class="spt-nav-label">Favorites</span></button>
         <button class="spt-nav-item" data-view="global-search"><i class="bi bi-search"></i><span class="spt-nav-label">Global Search</span></button>
         <button class="spt-nav-item" data-view="backup"><i class="bi bi-cloud-arrow-down-fill"></i><span class="spt-nav-label">Backup &amp; Restore</span></button>
@@ -126,6 +131,7 @@
         <section id="view-vcf-contacts" class="spt-view" aria-label="VCF Contacts"></section>
         <section id="view-visiting-card" class="spt-view" aria-label="Digital Visiting Card"></section>
         <section id="view-billing-erp" class="spt-view" aria-label="Billing, POS and Inventory ERP"></section>
+        <section id="view-aarti" class="spt-view" aria-label="Marathi Aarti Sangrah and Hindu Prayers"></section>
         <section id="view-favorites" class="spt-view" aria-label="Favorites"></section>
         <section id="view-global-search" class="spt-view" aria-label="Global Search"></section>
         <section id="view-backup" class="spt-view" aria-label="Backup and Restore"></section>
@@ -172,6 +178,7 @@
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="calendar" data-bs-dismiss="offcanvas"><i class="bi bi-calendar-event fs-4"></i><small>Calendar</small></button></div>
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="visiting-card" data-bs-dismiss="offcanvas"><i class="bi bi-credit-card-2-front fs-4"></i><small>Visit Card</small></button></div>
         <div class="col-4"><button class="btn btn-outline-primary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="billing-erp" data-bs-dismiss="offcanvas"><i class="bi bi-shop-window fs-4"></i><small>Billing ERP</small></button></div>
+        <div class="col-4"><button class="btn btn-outline-warning w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="aarti" data-bs-dismiss="offcanvas"><span class="fs-4">🙏</span><small>Aarti</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="favorites" data-bs-dismiss="offcanvas"><i class="bi bi-star-fill fs-4 text-warning"></i><small>Favorites</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="global-search" data-bs-dismiss="offcanvas"><i class="bi bi-search fs-4"></i><small>Search</small></button></div>
         <div class="col-4"><button class="btn btn-outline-secondary w-100 py-3 d-flex flex-column align-items-center gap-1" data-view="backup" data-bs-dismiss="offcanvas"><i class="bi bi-cloud-arrow-down fs-4"></i><small>Backup</small></button></div>
@@ -308,6 +315,8 @@
   <script defer src="./js/erp/erp-reports.js"></script>
   <script defer src="./js/erp/erp-pos.js"></script>
   <script defer src="./js/erp/erp-ui.js"></script>
+  <script defer src="./data/aarti-data.js"></script>
+  <script defer src="./js/aarti.js"></script>
   <script defer src="./js/dashboard.js"></script>
   <script defer src="./js/backup.js"></script>
   <script defer src="./js/pwa.js"></script>

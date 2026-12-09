@@ -119,6 +119,7 @@ window.SPT.Notes = (() => {
     note.category = catEl?.value || 'General';
     note.tags = Array.from(new Set(tags));
     note.color = colorEl?.value || 'default';
+    note.reminderDate = document.getElementById('noteReminderInput')?.value || '';
     note.updatedAt = Date.now();
 
     await DB.put(DB.STORES.NOTES, note);
@@ -235,14 +236,29 @@ window.SPT.Notes = (() => {
         </div>
       </div>
 
-      ${filtered.length === 0 ? `
+      <div id="notesGridHost">
+      ${renderNotesGridHtml(filtered)}
+      </div>
+      <button type="button" class="btn btn-primary rounded-circle shadow-lg d-lg-none position-fixed" id="noteFabNewBtn" aria-label="New Note" style="width:56px;height:56px;right:18px;bottom:82px;z-index:1020;">
+        <i class="bi bi-plus-lg fs-4"></i>
+      </button>
+    `;
+
+    bindListEvents(container);
+  }
+
+  function renderNotesGridHtml(filtered) {
+    if (filtered.length === 0) {
+      return `
         <div class="spt-empty-state">
           <i class="bi bi-journal-richtext"></i>
           <h6 class="fw-bold">No Notes in ${activeFolder.charAt(0).toUpperCase() + activeFolder.slice(1)}</h6>
           <p class="text-muted small mb-3">Create rich-text notes with checklists, tags, categories, and automatic local saving.</p>
           <button type="button" class="btn btn-primary btn-sm" id="noteEmptyNewBtn"><i class="bi bi-plus-lg me-1"></i>Create First Note</button>
         </div>
-      ` : `
+      `;
+    }
+    return `
         <div class="row g-3">
           ${filtered.map((n) => {
             const snippet = Utils.stripHtml(n.content || '').slice(0, 140);
@@ -264,6 +280,7 @@ window.SPT.Notes = (() => {
                   </div>
                   <div class="d-flex flex-wrap gap-1 mb-2">
                     <span class="badge bg-primary-subtle text-primary">${Utils.escapeHtml(n.category || 'General')}</span>
+                    ${n.reminderDate ? `<span class="badge bg-warning-subtle text-warning"><i class="bi bi-alarm me-1"></i>${Utils.escapeHtml(n.reminderDate)}</span>` : ''}
                     ${(n.tags || []).slice(0, 3).map((t) => `<span class="badge bg-secondary-subtle text-secondary">#${Utils.escapeHtml(t)}</span>`).join('')}
                   </div>
                   <div class="d-flex align-items-center justify-content-between pt-2 border-top small text-muted">
@@ -285,10 +302,7 @@ window.SPT.Notes = (() => {
             `;
           }).join('')}
         </div>
-      `}
     `;
-
-    bindListEvents(container);
   }
 
   function bindListEvents(container) {
@@ -300,11 +314,16 @@ window.SPT.Notes = (() => {
     });
 
     container.querySelector('#noteNewBtn')?.addEventListener('click', () => createNewNote());
+    container.querySelector('#noteFabNewBtn')?.addEventListener('click', () => createNewNote());
     container.querySelector('#noteEmptyNewBtn')?.addEventListener('click', () => createNewNote());
 
     container.querySelector('#noteSearchInput')?.addEventListener('input', (e) => {
       searchQuery = e.target.value;
-      renderNotesView();
+      const host = container.querySelector('#notesGridHost');
+      if (host) {
+        host.innerHTML = renderNotesGridHtml(getFilteredNotes());
+        bindListEvents(host);
+      }
     });
     container.querySelector('#noteCatFilter')?.addEventListener('change', (e) => {
       filterCategory = e.target.value;
@@ -508,12 +527,18 @@ window.SPT.Notes = (() => {
               <input type="text" class="form-control" id="noteTagsInput" placeholder="comma, separated, tags" value="${Utils.escapeHtml((note.tags || []).join(', '))}">
             </div>
           </div>
-          <div class="col-12 col-sm-3">
+          <div class="col-6 col-sm-3">
             <div class="input-group input-group-sm">
               <span class="input-group-text">Color</span>
               <select class="form-select" id="noteColorInput">
                 ${COLORS.map((c) => `<option value="${c.id}" ${note.color === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
               </select>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text"><i class="bi bi-alarm"></i></span>
+              <input type="date" class="form-control" id="noteReminderInput" value="${Utils.escapeHtml(note.reminderDate || '')}" title="Reminder Date">
             </div>
           </div>
         </div>
@@ -524,12 +549,16 @@ window.SPT.Notes = (() => {
           <button type="button" data-cmd="underline" title="Underline"><i class="bi bi-type-underline"></i></button>
           <button type="button" data-cmd="formatBlock" data-val="H2" title="Heading"><i class="bi bi-type-h2"></i></button>
           <button type="button" data-cmd="formatBlock" data-val="P" title="Paragraph"><i class="bi bi-paragraph"></i></button>
+          <button type="button" data-cmd="justifyLeft" title="Align Left"><i class="bi bi-text-left"></i></button>
+          <button type="button" data-cmd="justifyCenter" title="Align Center"><i class="bi bi-text-center"></i></button>
+          <button type="button" data-cmd="justifyRight" title="Align Right"><i class="bi bi-text-right"></i></button>
           <button type="button" data-cmd="insertUnorderedList" title="Bullet List"><i class="bi bi-list-ul"></i></button>
           <button type="button" data-cmd="insertOrderedList" title="Numbered List"><i class="bi bi-list-ol"></i></button>
           <button type="button" id="noteChecklistBtn" title="Insert Checklist Item"><i class="bi bi-check2-square"></i></button>
           <button type="button" id="noteHighlightBtn" title="Highlight Text"><i class="bi bi-highlighter"></i></button>
           <button type="button" id="noteCodeBtn" title="Code Block"><i class="bi bi-code-square"></i></button>
           <button type="button" id="noteLinkBtn" title="Insert Link"><i class="bi bi-link-45deg"></i></button>
+          <button type="button" data-cmd="removeFormat" title="Clear Formatting"><i class="bi bi-eraser"></i></button>
         </div>
 
         <div id="noteRichEditor" class="spt-note-editor" contenteditable="true" role="textbox" aria-multiline="true"></div>
@@ -557,7 +586,15 @@ window.SPT.Notes = (() => {
     container.querySelector('#noteCategoryInput').addEventListener('change', markDirty);
     container.querySelector('#noteTagsInput').addEventListener('input', markDirty);
     container.querySelector('#noteColorInput').addEventListener('change', markDirty);
+    container.querySelector('#noteReminderInput')?.addEventListener('change', markDirty);
     editor.addEventListener('input', markDirty);
+    editor.addEventListener('change', (e) => {
+      if (e.target && e.target.type === 'checkbox') {
+        if (e.target.checked) e.target.setAttribute('checked', 'checked');
+        else e.target.removeAttribute('checked');
+        markDirty();
+      }
+    });
 
     // Checklist checkbox state persistence
     editor.addEventListener('change', (e) => {

@@ -459,9 +459,58 @@ window.SPT.WhatsApp = (() => {
     const activeTpl = templatesCache.find((t) => t.id === selectedTemplateId) || null;
 
     container.innerHTML = `
-      <div class="alert alert-success py-2 small mb-3">
-        <i class="bi bi-whatsapp me-1"></i>
-        <strong>Manual WhatsApp Composer:</strong> Clicking Send opens <code>wa.me</code> with your pre-filled message for you to review and send. Use <strong>Mark as Sent</strong> to track progress.
+      <!-- Summary Card (Reference: email16.html WhatsApp Connect) -->
+      <div class="spt-card p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(135deg, rgba(22,163,74,0.12), rgba(16,185,129,0.06)); border-color: rgba(22,163,74,0.25);">
+        <div class="d-flex align-items-center gap-3">
+          <span class="spt-stat-icon bg-success text-white"><i class="bi bi-whatsapp"></i></span>
+          <div>
+            <div class="fs-4 fw-bold lh-1">${validRecords.length}</div>
+            <div class="small text-muted">WhatsApp numbers ready in active list</div>
+          </div>
+        </div>
+        <div class="small text-muted">
+          <i class="bi bi-info-circle me-1"></i>Opens official <code>wa.me</code> chat for manual review &amp; send.
+        </div>
+      </div>
+
+      <!-- Send Single Message Card (Reference: email16.html) -->
+      <div class="spt-card p-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-send text-success me-1"></i>Send Single WhatsApp Message</h6>
+          <span class="badge bg-success-subtle text-success">Instant Click-to-Chat</span>
+        </div>
+        <div class="row g-2">
+          <div class="col-5 col-sm-3">
+            <label class="form-label small fw-semibold mb-1">Country Code</label>
+            <select class="form-select form-select-sm" id="waSingleCc">
+              ${[
+                { c: '91', l: '+91 (India)' }, { c: '1', l: '+1 (US/CA)' }, { c: '44', l: '+44 (UK)' },
+                { c: '971', l: '+971 (UAE)' }, { c: '61', l: '+61 (AU)' }, { c: '65', l: '+65 (SG)' },
+                { c: '49', l: '+49 (DE)' }, { c: '33', l: '+33 (FR)' }, { c: '81', l: '+81 (JP)' }
+              ].map((x) => `<option value="${x.c}" ${defaultCountryCode === x.c ? 'selected' : ''}>${x.l}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-7 col-sm-4">
+            <label class="form-label small fw-semibold mb-1">Phone Number</label>
+            <input type="tel" class="form-control form-control-sm" id="waSinglePhone" placeholder="e.g. 9876543210">
+          </div>
+          <div class="col-12 col-sm-5">
+            <label class="form-label small fw-semibold mb-1">Select Message Template</label>
+            <select class="form-select form-select-sm" id="waSingleTplSel">
+              <option value="">-- Custom Message --</option>
+              ${templatesCache.map((t) => `<option value="${t.id}">${Utils.escapeHtml(t.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold mb-1">Message</label>
+            <textarea class="form-control form-control-sm" id="waSingleMsg" rows="3" placeholder="Type your WhatsApp message or choose a template above...">${activeTpl ? Utils.escapeHtml(activeTpl.body) : ''}</textarea>
+          </div>
+          <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-whatsapp btn-sm flex-fill fw-semibold" id="waSingleSendBtn"><i class="bi bi-whatsapp me-1"></i>Send via WhatsApp</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="waSingleCopyBtn"><i class="bi bi-clipboard me-1"></i>Copy Message</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="waSingleLinkBtn"><i class="bi bi-link-45deg me-1"></i>Copy wa.me Link</button>
+          </div>
+        </div>
       </div>
 
       <div class="spt-card p-3 mb-3">
@@ -610,6 +659,37 @@ window.SPT.WhatsApp = (() => {
   }
 
   function bindNumbersEvents(container, filtered, validRecords, activeRec, activeTpl) {
+    // Single Send events (Reference: email16.html)
+    container.querySelector('#waSingleTplSel')?.addEventListener('change', (e) => {
+      const tpl = templatesCache.find((t) => t.id === e.target.value);
+      const msgEl = container.querySelector('#waSingleMsg');
+      if (tpl && msgEl) msgEl.value = tpl.body;
+    });
+    const buildSingleWaUrl = () => {
+      const cc = container.querySelector('#waSingleCc')?.value || defaultCountryCode || '91';
+      const rawPhone = container.querySelector('#waSinglePhone')?.value || '';
+      const norm = normalizePhone(rawPhone, cc);
+      if (!norm.valid) {
+        Utils.showToast('Enter a valid phone number (7–15 digits)', 'error');
+        return null;
+      }
+      const msg = container.querySelector('#waSingleMsg')?.value || '';
+      return `https://wa.me/${norm.digits}${msg.trim() ? `?text=${encodeURIComponent(msg)}` : ''}`;
+    };
+    container.querySelector('#waSingleSendBtn')?.addEventListener('click', () => {
+      const url = buildSingleWaUrl();
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    });
+    container.querySelector('#waSingleLinkBtn')?.addEventListener('click', () => {
+      const url = buildSingleWaUrl();
+      if (url) Utils.copyToClipboard(url, 'WhatsApp link copied');
+    });
+    container.querySelector('#waSingleCopyBtn')?.addEventListener('click', () => {
+      const msg = container.querySelector('#waSingleMsg')?.value || '';
+      if (!msg.trim()) return Utils.showToast('Message is empty', 'warning');
+      Utils.copyToClipboard(msg, 'WhatsApp message copied');
+    });
+
     container.querySelector('#waDefaultCc')?.addEventListener('change', (e) => {
       defaultCountryCode = e.target.value.replace(/\D/g, '') || '91';
     });

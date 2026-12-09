@@ -39,6 +39,7 @@ window.SPT.App = (() => {
     'vcf-contacts': 'VCF Contact Editor & Share',
     'visiting-card': 'Digital Visiting Card',
     'billing-erp': 'Billing, POS & Inventory ERP',
+    'aarti': 'Marathi Aarti Sangrah',
     'favorites': 'Favorites',
     'global-search': 'Global Search',
     'backup': 'Backup & Restore',
@@ -132,6 +133,7 @@ window.SPT.App = (() => {
       case 'vcf-contacts': window.SPT.VcfContacts.renderVcfView(); break;
       case 'visiting-card': window.SPT.VisitingCard.renderVisitingCardView(); break;
       case 'billing-erp': window.SPT.ErpUi.renderErpView(); break;
+      case 'aarti': window.SPT.Aarti.renderAartiView(); break;
       case 'favorites': window.SPT.Dashboard.renderFavoritesView(); break;
       case 'global-search': window.SPT.Dashboard.renderGlobalSearchView(); break;
       case 'backup': window.SPT.Backup.renderBackupView(); break;
@@ -152,7 +154,8 @@ window.SPT.App = (() => {
       window.SPT.VcfContacts.reload(),
       window.SPT.VisitingCard.reload(),
       window.SPT.Calendar.reload(),
-      window.SPT.ErpStore ? window.SPT.ErpStore.reload() : Promise.resolve()
+      window.SPT.ErpStore ? window.SPT.ErpStore.reload() : Promise.resolve(),
+      window.SPT.Aarti ? window.SPT.Aarti.reload() : Promise.resolve()
     ]);
   }
 
@@ -277,16 +280,17 @@ window.SPT.App = (() => {
         window.SPT.WhatsApp.init(),
         window.SPT.VcfContacts.init(),
         window.SPT.VisitingCard.init(),
-        window.SPT.ErpStore ? window.SPT.ErpStore.init() : Promise.resolve()
+        window.SPT.ErpStore ? window.SPT.ErpStore.init() : Promise.resolve(),
+        window.SPT.Aarti ? window.SPT.Aarti.init() : Promise.resolve()
       ]).then(() => {
         if (window.SPT.State.currentView === 'dashboard' && window.SPT.Dashboard) {
           window.SPT.Dashboard.refreshIfVisible();
-        } else if (['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card', 'billing-erp'].includes(window.SPT.State.currentView)) {
+        } else if (['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card', 'billing-erp', 'aarti'].includes(window.SPT.State.currentView)) {
           renderView(window.SPT.State.currentView);
         }
       });
 
-      if (viewParam && ['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card', 'billing-erp'].includes(viewParam)) {
+      if (viewParam && ['email-templates', 'email-contacts', 'recipient-lists', 'whatsapp-templates', 'whatsapp-numbers', 'vcf-contacts', 'visiting-card', 'billing-erp', 'aarti'].includes(viewParam)) {
         await Promise.all([corePromise, bgPromise]);
       } else {
         await corePromise;
