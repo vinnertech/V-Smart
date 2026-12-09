@@ -43,9 +43,188 @@ window.SPT.ErpUi = (() => {
       { id: 'payment-reports', label: 'Payment Reports', icon: 'bi-credit-card' },
       { id: 'settings', label: 'Business Settings', icon: 'bi-building-gear' },
       { id: 'invoice-settings', label: 'Invoice Settings', icon: 'bi-sliders' },
-      { id: 'import-export', label: 'Import / Export', icon: 'bi-file-earmark-spreadsheet' }
+      { id: 'import-export', label: 'Import / Export', icon: 'bi-file-earmark-spreadsheet' },
+      { id: 'more', label: 'More', icon: 'bi-grid' }
     ];
     return base;
+  }
+
+  function renderVyaparHome(body) {
+    const s = ErpStore.getSettings();
+    const kpis = ErpReports.computeDashboardKpis();
+    const fmt = (n) => ErpStore.formatMoney(n);
+    const Acc = window.SPT.ErpAccounting;
+    const cb = Acc ? Acc.getCashBankSummary() : { cash: 0, bank: 0, upi: 0 };
+    const cashBankTotal = ErpTax.round2((cb.cash || 0) + (cb.bank || 0) + (cb.upi || 0));
+
+    // Recent transactions feed across Invoices, Payments, Purchases, Expenses
+    const feed = [
+      ...ErpStore.getInvoices().slice(0, 12).map((i) => ({
+        id: i.id,
+        kind: 'invoice',
+        title: i.customerSnapshot?.name || 'Walk-in Customer',
+        sub: `SALE • ${i.invoiceNumber} • ${i.date}`,
+        amount: i.grandTotal,
+        badge: i.paymentStatus || 'Paid',
+        badgeCls: i.pendingBalance > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success',
+        pending: i.pendingBalance || 0,
+        createdAt: i.createdAt || 0
+      })),
+      ...ErpStore.getPayments().slice(0, 8).map((p) => ({
+        id: p.id,
+        kind: 'payment',
+        title: p.customerName || 'Customer',
+        sub: `PAYMENT IN (${p.method}) • ${p.date}`,
+        amount: p.amount,
+        badge: 'Received',
+        badgeCls: 'bg-info-subtle text-info',
+        pending: 0,
+        createdAt: p.createdAt || 0
+      })),
+      ...ErpStore.getPurchases().slice(0, 8).map((p) => ({
+        id: p.id,
+        kind: 'purchase',
+        title: p.supplierName || 'Supplier',
+        sub: `PURCHASE • ${p.billNumber || p.purchaseNumber} • ${p.date}`,
+        amount: p.grandTotal,
+        badge: 'Purchase',
+        badgeCls: 'bg-secondary-subtle text-secondary',
+        pending: 0,
+        createdAt: p.createdAt || 0
+      })),
+      ...ErpStore.getExpenses().slice(0, 6).map((e) => ({
+        id: e.id,
+        kind: 'expense',
+        title: e.category || 'Expense',
+        sub: `EXPENSE (${e.paymentMethod || 'Cash'}) • ${e.date}`,
+        amount: e.amount,
+        badge: 'Expense',
+        badgeCls: 'bg-danger-subtle text-danger',
+        pending: 0,
+        createdAt: e.createdAt || 0
+      }))
+    ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 15);
+
+    body.innerHTML = `
+      <!-- Vyapar 2x2 KPI Summary -->
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-lg-3">
+          <div class="spt-vyapar-kpi" style="border-left-color:#16a34a;" data-erp-go="khata">
+            <div class="small text-muted">You'll Get (Receivable)</div>
+            <div class="fs-5 fw-bold text-success">${fmt(kpis.totalReceivable || 0)}</div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="spt-vyapar-kpi" style="border-left-color:#dc2626;" data-erp-go="suppliers">
+            <div class="small text-muted">You'll Pay (Payable)</div>
+            <div class="fs-5 fw-bold text-danger">${fmt(kpis.totalPayable || 0)}</div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="spt-vyapar-kpi" style="border-left-color:#2563eb;" data-erp-go="sales-reports">
+            <div class="small text-muted">This Month Sale</div>
+            <div class="fs-5 fw-bold text-primary">${fmt(kpis.monthSales || 0)}</div>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="spt-vyapar-kpi" style="border-left-color:#0d9488;" data-erp-go="accounting">
+            <div class="small text-muted">Cash &amp; Bank</div>
+            <div class="fs-5 fw-bold text-info">${fmt(cashBankTotal)}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vyapar Quick Create Grid -->
+      <div class="spt-vyapar-quick-grid mb-3">
+        <button type="button" class="spt-vyapar-tile" data-erp-go="new-sale"><span class="spt-vyapar-tile-ico bg-danger-subtle text-danger"><i class="bi bi-receipt"></i></span><span>+ Add Sale</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="pos"><span class="spt-vyapar-tile-ico bg-primary-subtle text-primary"><i class="bi bi-upc-scan"></i></span><span>POS Bill</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="khata"><span class="spt-vyapar-tile-ico bg-success-subtle text-success"><i class="bi bi-arrow-down-left-circle"></i></span><span>Payment In</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="purchases"><span class="spt-vyapar-tile-ico bg-warning-subtle text-warning"><i class="bi bi-bag-plus"></i></span><span>Purchase</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="expenses"><span class="spt-vyapar-tile-ico bg-info-subtle text-info"><i class="bi bi-wallet2"></i></span><span>Expense</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="quotations"><span class="spt-vyapar-tile-ico bg-secondary-subtle text-secondary"><i class="bi bi-file-earmark-text"></i></span><span>Quotation</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="returns"><span class="spt-vyapar-tile-ico bg-danger-subtle text-danger"><i class="bi bi-arrow-return-left"></i></span><span>Sale Return</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="products"><span class="spt-vyapar-tile-ico bg-success-subtle text-success"><i class="bi bi-box-seam"></i></span><span>Items (${ErpStore.getProducts().length})</span></button>
+        <button type="button" class="spt-vyapar-tile" data-erp-go="accounting"><span class="spt-vyapar-tile-ico bg-primary-subtle text-primary"><i class="bi bi-bank"></i></span><span>Reports/Books</span></button>
+      </div>
+
+      <!-- Vyapar Transaction Details Feed -->
+      <div class="spt-card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-1"></i>Recent Transactions</h6>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-erp-go="invoices">All Invoices</button>
+        </div>
+        ${feed.length === 0 ? `
+          <div class="text-center text-muted py-4 small">
+            No transactions yet for <strong>${Utils.escapeHtml(s.businessName)}</strong>. Tap <strong>+ Add Sale</strong> or <strong>POS Bill</strong> to create your first bill!
+          </div>
+        ` : `
+          <div class="d-flex flex-column gap-2">
+            ${feed.map((tx) => `
+              <div class="p-2 rounded-3 border d-flex align-items-center justify-content-between gap-2">
+                <div class="min-w-0">
+                  <div class="fw-semibold text-truncate">${Utils.escapeHtml(tx.title)}</div>
+                  <div class="small text-muted text-truncate">${Utils.escapeHtml(tx.sub)}</div>
+                </div>
+                <div class="text-end flex-shrink-0">
+                  <div class="fw-bold">${fmt(tx.amount)}</div>
+                  <span class="badge ${tx.badgeCls}">${Utils.escapeHtml(tx.badge)}</span>
+                  ${tx.kind === 'invoice' ? `<button type="button" class="btn btn-sm btn-link p-0 ms-1" data-vy-print="${tx.id}" title="Print"><i class="bi bi-printer"></i></button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
+    `;
+
+    body.querySelectorAll('[data-erp-go]').forEach((el) => el.addEventListener('click', () => {
+      activeSection = el.getAttribute('data-erp-go');
+      renderErpView();
+    }));
+    body.querySelectorAll('[data-vy-print]').forEach((b) => b.addEventListener('click', () => {
+      const inv = ErpStore.getInvoices().find((i) => i.id === b.getAttribute('data-vy-print'));
+      if (inv) ErpInvoicePrint.openPrintWindow(inv);
+    }));
+  }
+
+  function renderVyaparMoreHub(body) {
+    const items = [
+      { id: 'pos', label: 'POS Barcode Billing', icon: 'bi-upc-scan', cls: 'text-primary' },
+      { id: 'invoices', label: 'Sale Invoices', icon: 'bi-receipt-cutoff', cls: 'text-danger' },
+      { id: 'quotations', label: 'Estimates / Quotations', icon: 'bi-file-earmark-text', cls: 'text-info' },
+      { id: 'returns', label: 'Credit / Debit Notes', icon: 'bi-arrow-return-left', cls: 'text-warning' },
+      { id: 'purchases', label: 'Purchase Bills', icon: 'bi-bag-plus', cls: 'text-success' },
+      { id: 'expenses', label: 'Business Expenses', icon: 'bi-wallet2', cls: 'text-danger' },
+      { id: 'khata', label: 'Party Khata & Credit', icon: 'bi-journal-check', cls: 'text-success' },
+      { id: 'accounting', label: 'P&L, Trial Bal, CashBook', icon: 'bi-bank', cls: 'text-primary' },
+      { id: 'barcodes', label: 'Barcode Labels Print', icon: 'bi-upc', cls: 'text-dark' },
+      { id: 'inventory', label: 'Stock Movements & Low', icon: 'bi-boxes', cls: 'text-warning' },
+      { id: 'sales-reports', label: 'Sales Reports', icon: 'bi-bar-chart', cls: 'text-primary' },
+      { id: 'gst-reports', label: 'GSTR-1 / GST Summary', icon: 'bi-percent', cls: 'text-success' },
+      { id: 'payment-reports', label: 'Payment Reports', icon: 'bi-credit-card', cls: 'text-info' },
+      { id: 'settings', label: 'Business & GST Setup', icon: 'bi-building-gear', cls: 'text-secondary' },
+      { id: 'invoice-settings', label: 'Invoice Themes & UPI', icon: 'bi-sliders', cls: 'text-secondary' },
+      { id: 'import-export', label: 'Excel / CSV Import-Export', icon: 'bi-file-earmark-spreadsheet', cls: 'text-success' }
+    ];
+    body.innerHTML = `
+      <div class="spt-card p-3">
+        <h6 class="fw-bold mb-3"><i class="bi bi-grid-fill text-danger me-2"></i>All Business &amp; Accounting Tools</h6>
+        <div class="row g-2">
+          ${items.map((it) => `
+            <div class="col-6 col-md-4 col-lg-3">
+              <button type="button" class="btn btn-outline-secondary w-100 text-start p-2 d-flex align-items-center gap-2 rounded-3" data-erp-go="${it.id}">
+                <i class="bi ${it.icon} fs-5 ${it.cls}"></i>
+                <span class="small fw-semibold text-truncate">${it.label}</span>
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    body.querySelectorAll('[data-erp-go]').forEach((b) => b.addEventListener('click', () => {
+      activeSection = b.getAttribute('data-erp-go');
+      renderErpView();
+    }));
   }
 
   function renderErpView() {
@@ -54,18 +233,52 @@ window.SPT.ErpUi = (() => {
 
     const sections = getNavSections();
     if (!sections.some((s) => s.id === activeSection)) activeSection = 'dashboard';
+    const s = ErpStore.getSettings();
+    const isPartiesTab = ['khata', 'customers', 'suppliers'].includes(activeSection);
+    const isItemsTab = ['products', 'barcodes', 'categories', 'inventory'].includes(activeSection);
+    const isHomeTab = activeSection === 'dashboard';
+    const isMoreTab = !isHomeTab && !isPartiesTab && !isItemsTab;
 
     container.innerHTML = `
-      <div class="spt-card p-2 mb-3">
-        <div class="d-flex flex-nowrap overflow-auto gap-1 pb-1" id="erpSubNav" style="scrollbar-width:thin;">
-          ${sections.map((s) => `
-            <button type="button" class="btn btn-sm flex-shrink-0 ${activeSection === s.id ? 'btn-primary' : 'btn-outline-secondary'} rounded-pill px-3" data-erp-sec="${s.id}">
-              <i class="bi ${s.icon} me-1"></i>${s.label}
+      <!-- Vyapar Top Business Bar -->
+      <div class="spt-vyapar-hdr mb-3 d-flex align-items-center justify-content-between gap-2">
+        <div class="min-w-0">
+          <div class="fw-bold text-truncate"><i class="bi bi-shop me-1"></i>${Utils.escapeHtml(s.businessName)}</div>
+          <div class="small opacity-75 text-truncate">${Utils.escapeHtml(ErpStore.BUSINESS_MODES[s.businessMode]?.label || s.businessMode)} • ${Utils.escapeHtml(s.state || 'India')}</div>
+        </div>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-light text-primary fw-semibold" data-erp-sec="pos" title="Open POS"><i class="bi bi-upc-scan me-1"></i>POS</button>
+          <button type="button" class="btn btn-sm btn-outline-light" data-erp-sec="settings" title="Business Settings"><i class="bi bi-gear"></i></button>
+        </div>
+      </div>
+
+      <!-- Desktop Full Section Pills -->
+      <div class="spt-card p-2 mb-3 d-none d-md-block">
+        <div class="d-flex flex-wrap gap-1" id="erpSubNav">
+          ${sections.filter((sec) => sec.id !== 'more').map((sec) => `
+            <button type="button" class="btn btn-sm ${activeSection === sec.id ? 'btn-primary' : 'btn-outline-secondary'} rounded-pill px-3" data-erp-sec="${sec.id}">
+              <i class="bi ${sec.icon} me-1"></i>${sec.label}
             </button>
           `).join('')}
         </div>
       </div>
-      <div id="erpSectionBody"></div>
+
+      <div id="erpSectionBody" class="pb-5"></div>
+
+      <!-- Vyapar Floating "+ Add Sale" Pill FAB -->
+      ${activeSection !== 'pos' && activeSection !== 'new-sale' ? `
+        <button type="button" class="spt-vyapar-fab" id="vyaparFabSaleBtn">
+          <i class="bi bi-plus-circle-fill"></i><span>Add Sale</span>
+        </button>
+      ` : ''}
+
+      <!-- Vyapar 4-Tab Bottom Navigation Bar -->
+      <div class="spt-vyapar-tabbar">
+        <button type="button" class="${isHomeTab ? 'active' : ''}" data-erp-sec="dashboard"><i class="bi bi-house-door-fill fs-5"></i><span>Home</span></button>
+        <button type="button" class="${isPartiesTab ? 'active' : ''}" data-erp-sec="khata"><i class="bi bi-people-fill fs-5"></i><span>Parties</span></button>
+        <button type="button" class="${isItemsTab ? 'active' : ''}" data-erp-sec="products"><i class="bi bi-box-seam-fill fs-5"></i><span>Items</span></button>
+        <button type="button" class="${isMoreTab ? 'active' : ''}" data-erp-sec="more"><i class="bi bi-grid-fill fs-5"></i><span>More</span></button>
+      </div>
     `;
 
     container.querySelectorAll('[data-erp-sec]').forEach((btn) => {
@@ -73,6 +286,10 @@ window.SPT.ErpUi = (() => {
         activeSection = btn.getAttribute('data-erp-sec');
         renderErpView();
       });
+    });
+    container.querySelector('#vyaparFabSaleBtn')?.addEventListener('click', () => {
+      activeSection = 'new-sale';
+      renderErpView();
     });
 
     const body = container.querySelector('#erpSectionBody');
@@ -83,10 +300,10 @@ window.SPT.ErpUi = (() => {
     if (!body) return;
     switch (activeSection) {
       case 'dashboard':
-        body.innerHTML = ErpReports.renderDashboardHtml();
-        body.querySelectorAll('[data-erp-go]').forEach((b) => {
-          b.addEventListener('click', () => { activeSection = b.getAttribute('data-erp-go'); renderErpView(); });
-        });
+        renderVyaparHome(body);
+        break;
+      case 'more':
+        renderVyaparMoreHub(body);
         break;
       case 'pos':
         ErpPos.renderPosScreen(body, { isPosQuick: true });
