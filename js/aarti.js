@@ -217,7 +217,7 @@ window.SPT.Aarti = (() => {
 
   function renderItemCard(item) {
     const isFav = favorites.includes(item.id);
-    const meta = [item.categoryLabel, item.sectionLabel, item.author].filter(Boolean).join(' • ');
+    const meta = [item.categoryLabel, item.sectionLabel].filter(Boolean).join(' • ');
     return `
       <div class="col-12 col-md-6">
         <div class="spt-aarti-card h-100" data-aopen="${item.id}" role="button" tabindex="0">
@@ -310,7 +310,6 @@ window.SPT.Aarti = (() => {
           <div class="small" style="color:var(--sp-muted);">
             <span class="badge rounded-pill me-1" style="background:var(--sp-primary);color:#fff;">${Utils.escapeHtml(item.sectionLabel || 'आरती')}</span>
             <span>${Utils.escapeHtml(item.categoryLabel || '')}</span>
-            ${item.author ? `<span> • ${Utils.escapeHtml(item.author)}</span>` : ''}
           </div>
         </div>
 
@@ -318,7 +317,6 @@ window.SPT.Aarti = (() => {
           ${verses.map((v) => `
             <div class="spt-aarti-verse" style="font-size:${prefs.fontSize}px;">${Utils.escapeHtml(v)}</div>
           `).join('')}
-          ${item.author ? `<div class="text-end fst-italic small mt-3 pt-2 border-top" style="max-width:700px;margin:0 auto;border-color:var(--sp-border) !important;color:var(--sp-muted);">— ${Utils.escapeHtml(item.author)}</div>` : ''}
         </div>
 
         <div class="d-flex justify-content-between gap-2 mt-4 pt-3 border-top" style="border-color:var(--sp-border) !important;">
