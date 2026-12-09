@@ -121,6 +121,25 @@ window.SPT.PWA = (() => {
     window.location.reload();
   }
 
+  function setupFileLaunchConsumer() {
+    if (!('launchQueue' in window) || typeof window.launchQueue.setConsumer !== 'function') return;
+    window.launchQueue.setConsumer(async (launchParams) => {
+      if (!launchParams || !Array.isArray(launchParams.files) || !launchParams.files.length) return;
+      for (const handle of launchParams.files) {
+        try {
+          if (window.SPT.OfficeCodeStudio?.openExternalFileHandle) {
+            await window.SPT.OfficeCodeStudio.openExternalFileHandle(handle);
+          } else {
+            window.__vsmartPendingHandles = window.__vsmartPendingHandles || [];
+            window.__vsmartPendingHandles.push(handle);
+          }
+        } catch (err) {
+          if (Utils?.showToast) Utils.showToast(`Could not open file: ${err.message}`, 'warning');
+        }
+      }
+    });
+  }
+
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     const hadController = Boolean(navigator.serviceWorker.controller);
@@ -191,6 +210,7 @@ window.SPT.PWA = (() => {
 
     updateInstallButtonsVisibility();
     registerServiceWorker();
+    setupFileLaunchConsumer();
 
     if (deferredPrompt && !isAppInstalled()) {
       maybeShowInstallPromotion();

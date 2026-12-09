@@ -142,9 +142,16 @@ window.SPT.OfficeCodeStudio = (() => {
   let ideStdin = '';
   let ideLastResult = null;
   let ideIsRunning = false;
+  const deviceFileHandles = new Map();
 
   async function init() {
     await reload();
+    if (Array.isArray(window.__vsmartPendingHandles) && window.__vsmartPendingHandles.length) {
+      const pending = window.__vsmartPendingHandles.splice(0);
+      for (const h of pending) {
+        try { await openExternalFileHandle(h); } catch (_) {}
+      }
+    }
   }
 
   async function reload() {
@@ -360,6 +367,43 @@ window.SPT.OfficeCodeStudio = (() => {
     return '#UNSUPPORTED!';
   }
 
+  async function writeBackToDeviceHandle(fileRec) {
+    const handle = deviceFileHandles.get(fileRec?.id);
+    if (!handle || typeof handle.createWritable !== 'function') return false;
+    try {
+      if (typeof handle.queryPermission === 'function') {
+        let perm = await handle.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted' && typeof handle.requestPermission === 'function') {
+          perm = await handle.requestPermission({ mode: 'readwrite' });
+        }
+        if (perm !== 'granted') return false;
+      }
+      const writable = await handle.createWritable();
+      if (fileRec.type === 'xlsx' || fileRec.type === 'csv') {
+        const XLSX = await StudioCore.loadXLSX();
+        const book = JSON.parse(fileRec.content || '{"sheets":[]}');
+        const wb = XLSX.utils.book_new();
+        (book.sheets || []).forEach((s) => {
+          const ws = XLSX.utils.aoa_to_sheet(s.rows || [[]]);
+          XLSX.utils.book_append_sheet(wb, ws, (s.name || 'Sheet1').slice(0, 31));
+        });
+        if (fileRec.type === 'csv') {
+          const csvStr = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);
+          await writable.write(csvStr);
+        } else {
+          const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+          await writable.write(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        }
+      } else {
+        await writable.write(typeof fileRec.content === 'string' ? fileRec.content : JSON.stringify(fileRec.content));
+      }
+      await writable.close();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function saveFileRecord(fileRec) {
     fileRec.updatedAt = Date.now();
     fileRec.size = new Blob([typeof fileRec.content === 'string' ? fileRec.content : JSON.stringify(fileRec.content)]).size;
@@ -367,6 +411,81 @@ window.SPT.OfficeCodeStudio = (() => {
     const idx = filesCache.findIndex((f) => f.id === fileRec.id);
     if (idx >= 0) filesCache[idx] = fileRec;
     else filesCache.unshift(fileRec);
+    await writeBackToDeviceHandle(fileRec);
+  }
+
+  async function createAndOpen(name, type, content) {
+    const rec = {
+      id: Utils.generateId('wsf'),
+      folderId: currentFolderId || 'root',
+      name,
+      type,
+      content,
+      size: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    await saveFileRecord(rec);
+    activeFileId = rec.id;
+    activeSheetIdx = 0;
+    if (type === 'project') {
+      ideOpenTabs = ['index.html', 'css/style.css', 'js/script.js'];
+      ideActivePath = 'index.html';
+    } else if (!['docx', 'xlsx', 'csv'].includes(type)) {
+      ideOpenTabs = [name];
+      ideActivePath = name;
+    }
+    renderView();
+    return rec;
+  }
+
+  async function importExternalFile(file, fileHandle = null) {
+    if (!file) return null;
+    const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
+    let rec;
+    if (ext === 'docx') {
+      const mammoth = await StudioCore.loadMammoth();
+      const res = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+      if (res.messages?.length) Utils.showToast(`DOCX imported (${res.messages.length} warning(s))`, 'info');
+      rec = await createAndOpen(file.name, 'docx', res.value || '<p></p>');
+    } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
+      const XLSX = await StudioCore.loadXLSX();
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const sheets = wb.SheetNames.map((n) => ({
+        name: n,
+        rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }).map((r) => r.map((c) => String(c ?? '')))
+      }));
+      rec = await createAndOpen(file.name, ext === 'csv' ? 'csv' : 'xlsx', JSON.stringify({ sheets }));
+    } else if (ext === 'pdf') {
+      const pdfjs = await StudioCore.loadPdfJs();
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      let html = `<h1>${Utils.escapeHtml(file.name)}</h1>`;
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        const txt = tc.items.map((it) => it.str).join(' ').trim();
+        html += `<h3>Page ${i}</h3><p>${Utils.escapeHtml(txt || '(No selectable text on this page)')}</p>`;
+      }
+      rec = await createAndOpen(`${file.name} (Editable)`, 'docx', html);
+      Utils.showToast(`Opened PDF (${pdf.numPages} pages) as editable document.`, 'info');
+    } else {
+      const text = await file.text();
+      const type = ['html', 'htm', 'css', 'js', 'json', 'md', 'sql', 'php', 'py', 'c', 'cpp', 'java', 'ts', 'xml', 'txt'].includes(ext) ? (ext === 'htm' ? 'html' : ext) : 'txt';
+      rec = await createAndOpen(file.name, type, text);
+    }
+    if (rec && fileHandle) {
+      deviceFileHandles.set(rec.id, fileHandle);
+    }
+    return rec;
+  }
+
+  async function openExternalFileHandle(fileHandle) {
+    if (!fileHandle || typeof fileHandle.getFile !== 'function') return null;
+    const file = await fileHandle.getFile();
+    const rec = await importExternalFile(file, fileHandle);
+    await window.SPT.App.navigate('office-studio');
+    Utils.showToast(`Opened "${file.name}" in V-SmartApp`, 'success');
+    return rec;
   }
 
   function getFileIcon(type) {
@@ -442,7 +561,7 @@ window.SPT.OfficeCodeStudio = (() => {
           <button type="button" class="btn btn-sm btn-outline-light" id="osNewFolderBtn"><i class="bi bi-folder-plus me-1"></i>Folder</button>
           <label class="btn btn-sm btn-outline-light mb-0" style="cursor:pointer;">
             <i class="bi bi-upload me-1"></i>Import File
-            <input type="file" id="osImportFile" accept=".docx,.xlsx,.csv,.html,.htm,.css,.js,.ts,.py,.c,.cpp,.cs,.java,.php,.go,.json,.md,.sql,.xml,.txt" hidden>
+            <input type="file" id="osImportFile" accept=".docx,.xlsx,.xls,.csv,.pdf,.html,.htm,.css,.js,.ts,.py,.c,.cpp,.java,.php,.sql,.json,.md,.xml,.txt" hidden>
           </label>
           ${typeof window.showOpenFilePicker === 'function' ? '<button type="button" class="btn btn-sm btn-outline-light" id="osDeviceOpenBtn"><i class="bi bi-hdd me-1"></i>Open from Device</button>' : ''}
         </div>
@@ -531,26 +650,6 @@ window.SPT.OfficeCodeStudio = (() => {
   }
 
   function bindExplorerEvents(container) {
-    const createAndOpen = async (name, type, content) => {
-      const rec = {
-        id: Utils.generateId('wsf'),
-        folderId: currentFolderId,
-        name,
-        type,
-        content,
-        size: 0,
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      await saveFileRecord(rec);
-      activeFileId = rec.id;
-      activeSheetIdx = 0;
-      if (type === 'project') {
-        ideOpenTabs = ['index.html', 'css/style.css', 'js/script.js'];
-        ideActivePath = 'index.html';
-      }
-      renderView();
-    };
 
     container.querySelector('#osNewDocxBtn')?.addEventListener('click', () => {
       const name = window.prompt('Document name:', 'Untitled Document.docx');
@@ -595,38 +694,16 @@ window.SPT.OfficeCodeStudio = (() => {
       renderView();
     });
 
-    const handleImportedFile = async (file) => {
-      const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
-      if (ext === 'docx') {
-        const mammoth = await StudioCore.loadMammoth();
-        const res = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-        if (res.messages?.length) Utils.showToast(`DOCX imported (${res.messages.length} warning(s))`, 'info');
-        await createAndOpen(file.name, 'docx', res.value || '<p></p>');
-      } else if (ext === 'xlsx' || ext === 'csv') {
-        const XLSX = await StudioCore.loadXLSX();
-        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-        const sheets = wb.SheetNames.map((n) => ({
-          name: n,
-          rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }).map((r) => r.map((c) => String(c ?? '')))
-        }));
-        await createAndOpen(file.name, ext, JSON.stringify({ sheets }));
-      } else {
-        const text = await file.text();
-        const type = ['html', 'htm', 'css', 'js', 'json', 'md', 'sql', 'php', 'xml', 'txt'].includes(ext) ? (ext === 'htm' ? 'html' : ext) : 'txt';
-        await createAndOpen(file.name, type, text);
-      }
-    };
-
     container.querySelector('#osImportFile')?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       if (f) {
-        try { await handleImportedFile(f); } catch (err) { Utils.showToast(err.message, 'danger'); }
+        try { await importExternalFile(f, null); } catch (err) { Utils.showToast(err.message, 'danger'); }
       }
     });
     container.querySelector('#osDeviceOpenBtn')?.addEventListener('click', async () => {
       try {
         const [handle] = await window.showOpenFilePicker();
-        await handleImportedFile(await handle.getFile());
+        await importExternalFile(await handle.getFile(), handle);
       } catch (_) {}
     });
 
@@ -2888,6 +2965,8 @@ window.SPT.OfficeCodeStudio = (() => {
     reload,
     renderView,
     openWebsiteInCodeIDE,
+    importExternalFile,
+    openExternalFileHandle,
     getFiles: () => filesCache,
     getFolders: () => foldersCache,
     evaluateFormula,
