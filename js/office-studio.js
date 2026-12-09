@@ -29,6 +29,9 @@ window.SPT.OfficeCodeStudio = (() => {
   let shUndoStack = [];
   let shRedoStack = [];
   let shAnchorHeader = null;
+  let shMultiSelectMode = false;
+  let internalSheetClipboard = null;
+  let shPointerCleanup = null;
 
   function resetSelection(r = 0, c = 0) {
     activeCell = { r, c };
@@ -960,6 +963,29 @@ window.SPT.OfficeCodeStudio = (() => {
       shRedoStack = [];
     };
 
+    if (typeof shPointerCleanup === 'function') { shPointerCleanup(); shPointerCleanup = null; }
+
+    const isMultiSelected = () => {
+      if (selState.mode === 'rows') return selState.rowsSet.size >= 1;
+      if (selState.mode === 'cols') return selState.colsSet.size >= 1;
+      const b = getSelectedBounds(normRows, selState);
+      return b.maxR > b.minR || b.maxC > b.minC;
+    };
+
+    const getSelectionQuickStats = () => {
+      let sum = 0;
+      let numCount = 0;
+      let cellCount = 0;
+      forEachSelectedCell(normRows, (r, c) => {
+        cellCount++;
+        const raw = normRows[r]?.[c] ?? '';
+        const val = String(raw).startsWith('=') ? evaluateFormula(raw, normRows, new Set(), `${r},${c}`) : raw;
+        const n = Number(String(val).replace(/[₹,%]/g, '').trim());
+        if (String(val).trim() !== '' && Number.isFinite(n)) { sum += n; numCount++; }
+      });
+      return { cellCount, numCount, sum: Number(sum.toFixed(2)) };
+    };
+
     container.innerHTML = `
       <div class="spt-office-viewport">
         <div class="spt-office-fixed-top no-print">
@@ -978,12 +1004,16 @@ window.SPT.OfficeCodeStudio = (() => {
             </div>
           </div>
 
-          <!-- Always-Visible Locked Spreadsheet Toolbar -->
+          <!-- Always-Visible Google Sheets / Excel Toolbar -->
           <div class="spt-doc-toolbar-scroll border-bottom" id="shToolbar">
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shUndoBtn" title="Undo (Ctrl+Z)" ${shUndoStack.length ? '' : 'disabled'}><i class="bi bi-arrow-counterclockwise"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shRedoBtn" title="Redo (Ctrl+Y)" ${shRedoStack.length ? '' : 'disabled'}><i class="bi bi-arrow-clockwise"></i></button>
+            <button type="button" class="btn btn-sm ${shMultiSelectMode ? 'btn-success' : 'btn-outline-success'}" id="shMultiModeBtn" title="Tap multiple rows/cols/cells without Shift">
+              <i class="bi bi-ui-checks-grid me-1"></i>${shMultiSelectMode ? 'Multi-Select: ON' : 'Multi-Select'}
+            </button>
             <button type="button" class="btn btn-sm btn-outline-primary" id="shCopyRangeBtn" title="Copy Selected Range"><i class="bi bi-clipboard me-1"></i>Copy</button>
-            <button type="button" class="btn btn-sm btn-primary" id="shPasteTableBtn" title="Paste Table (Word / Excel / Sheets / CSV)"><i class="bi bi-clipboard-plus me-1"></i>Paste Table</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="shCutRangeBtn" title="Cut Selected Range"><i class="bi bi-scissors"></i></button>
+            <button type="button" class="btn btn-sm btn-primary" id="shPasteTableBtn" title="Paste Table (Word / Excel / Sheets / CSV)"><i class="bi bi-clipboard-plus me-1"></i>Paste</button>
             <span class="vr mx-1"></span>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shBoldBtn" title="Bold"><i class="bi bi-type-bold"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shItalicBtn" title="Italic"><i class="bi bi-type-italic"></i></button>
@@ -1008,21 +1038,25 @@ window.SPT.OfficeCodeStudio = (() => {
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shSortAscBtn" title="Sort A-Z"><i class="bi bi-sort-alpha-down"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shSortDescBtn" title="Sort Z-A"><i class="bi bi-sort-alpha-up"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shFindBtn" title="Find & Replace"><i class="bi bi-search"></i></button>
-            <span class="vr mx-1"></span>
-            <div class="btn-group btn-group-sm">
-              ${book.sheets.map((s, i) => `<button type="button" class="btn ${i === activeSheetIdx ? 'btn-success' : 'btn-outline-secondary'}" data-shtab="${i}">${Utils.escapeHtml(s.name)}</button>`).join('')}
-            </div>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="shAddSheetBtn">+ Sheet</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="shRenSheetBtn" title="Rename Sheet"><i class="bi bi-pencil"></i></button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="shDupSheetBtn" title="Duplicate Sheet"><i class="bi bi-files"></i></button>
-            ${book.sheets.length > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger" id="shDelSheetBtn" title="Delete Sheet"><i class="bi bi-trash"></i></button>' : ''}
           </div>
 
-          <!-- Formula Bar -->
-          <div class="d-flex align-items-center gap-2 px-2 py-1">
-            <span class="badge bg-primary-subtle text-primary font-monospace" id="shNameBox">${formatRangeLabel()}</span>
-            <span class="small fw-bold text-muted">fx</span>
-            <input type="text" class="form-control form-control-sm font-monospace" id="shFormulaBar" value="${Utils.escapeHtml(curRaw)}" placeholder="Value or =SUM(A1:A5), AVERAGE, MIN, MAX, COUNT, IF, ROUND, CONCAT">
+          <!-- Google Sheets / Excel Formula Bar -->
+          <div class="d-flex align-items-center gap-1 px-2 py-1 border-bottom">
+            <span class="badge bg-success-subtle text-success font-monospace" id="shNameBox">${formatRangeLabel()}</span>
+            <span class="small fw-bold text-muted px-1">fx</span>
+            <input type="text" class="form-control form-control-sm font-monospace" id="shFormulaBar" value="${Utils.escapeHtml(curRaw)}" placeholder="Value or =SUM(A1:A5), AVERAGE, MIN, MAX, IF, ROUND">
+            <button type="button" class="btn btn-sm btn-success px-2" id="shFxOkBtn" title="Apply Formula/Value"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary px-2" id="shFxCancelBtn" title="Reset"><i class="bi bi-x-lg"></i></button>
+          </div>
+
+          <!-- Contextual Selection Action Bar (shown when rows/cols/range selected) -->
+          <div class="spt-sh-sel-pill ${isMultiSelected() ? '' : 'd-none'}" id="shSelPill">
+            <span class="fw-bold font-monospace" id="shSelStats"></span>
+            <button type="button" class="btn btn-xs btn-sm btn-success py-0 px-2" id="shPillCopy">Copy</button>
+            <button type="button" class="btn btn-xs btn-sm btn-outline-success py-0 px-2" id="shPillCut">Cut</button>
+            <button type="button" class="btn btn-xs btn-sm btn-primary py-0 px-2" id="shPillPaste">Paste</button>
+            <button type="button" class="btn btn-xs btn-sm btn-outline-secondary py-0 px-2" id="shPillFillD">Fill ↓</button>
+            <button type="button" class="btn btn-xs btn-sm btn-outline-danger py-0 px-2" id="shPillClear">Clear</button>
           </div>
         </div>
 
@@ -1036,7 +1070,7 @@ window.SPT.OfficeCodeStudio = (() => {
                   if (hiddenColSet.has(c)) return '';
                   const w = sheet.colWidths[c] ? `style="min-width:${sheet.colWidths[c]}px;width:${sheet.colWidths[c]}px;"` : '';
                   const act = (selState.mode === 'cols' && selState.colsSet.has(c)) ? 'spt-sh-hdr-active' : '';
-                  return `<th class="${act}" data-colhdr="${c}" ${w} title="Click to select col • Shift/Ctrl+Click multi-select">${colLabel(c)}</th>`;
+                  return `<th class="${act}" data-colhdr="${c}" ${w} title="Tap/drag to select column(s)">${colLabel(c)}</th>`;
                 }).join('')}
               </tr>
             </thead>
@@ -1046,7 +1080,7 @@ window.SPT.OfficeCodeStudio = (() => {
                 const rAct = (selState.mode === 'rows' && selState.rowsSet.has(r)) ? 'spt-sh-hdr-active' : '';
                 return `
                   <tr>
-                    <td class="spt-sh-row-hdr ${rAct}" data-rowhdr="${r}" title="Click to select row • Shift/Ctrl+Click multi-select">${r + 1}</td>
+                    <td class="spt-sh-row-hdr ${rAct}" data-rowhdr="${r}" title="Tap/drag to select row(s)">${r + 1}</td>
                     ${row.map((val, c) => {
                       if (hiddenColSet.has(c)) return '';
                       const isFormula = String(val).startsWith('=');
@@ -1071,13 +1105,24 @@ window.SPT.OfficeCodeStudio = (() => {
           </table>
         </div>
 
+        <!-- Google Sheets / Excel Bottom Sheet Tab Bar -->
+        <div class="spt-sh-sheetbar no-print">
+          <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="shAddSheetBtn" title="Add Worksheet"><i class="bi bi-plus-lg"></i></button>
+          <div class="btn-group btn-group-sm">
+            ${book.sheets.map((s, i) => `<button type="button" class="btn ${i === activeSheetIdx ? 'btn-success fw-semibold' : 'btn-outline-secondary'}" data-shtab="${i}">${Utils.escapeHtml(s.name)}</button>`).join('')}
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto" id="shRenSheetBtn" title="Rename Sheet"><i class="bi bi-pencil"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="shDupSheetBtn" title="Duplicate Sheet"><i class="bi bi-files"></i></button>
+          ${book.sheets.length > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" id="shDelSheetBtn" title="Delete Sheet"><i class="bi bi-trash"></i></button>' : ''}
+        </div>
+
         <!-- Mobile Android-style Bottom Action Bar -->
         <div class="spt-office-mobile-bar no-print">
+          <button type="button" class="btn ${shMultiSelectMode ? 'btn-success' : 'btn-outline-secondary'}" id="shMobMultiBtn"><i class="bi bi-ui-checks-grid"></i><span>Select</span></button>
           <button type="button" class="btn btn-outline-secondary" id="shMobCopyBtn"><i class="bi bi-clipboard"></i><span>Copy</span></button>
           <button type="button" class="btn btn-outline-primary" id="shMobPasteBtn"><i class="bi bi-clipboard-plus"></i><span>Paste</span></button>
           <button type="button" class="btn btn-outline-secondary" id="shMobAddRowBtn"><i class="bi bi-plus-square"></i><span>+Row</span></button>
           <button type="button" class="btn btn-outline-secondary" id="shMobBoldBtn"><i class="bi bi-type-bold"></i><span>Bold</span></button>
-          <button type="button" class="btn btn-outline-danger" id="shMobClearBtn"><i class="bi bi-eraser"></i><span>Clear</span></button>
           <button type="button" class="btn btn-success" id="shMobSaveBtn"><i class="bi bi-save"></i><span>Save</span></button>
         </div>
       </div>
@@ -1109,6 +1154,13 @@ window.SPT.OfficeCodeStudio = (() => {
     const saveBadge = container.querySelector('#shSaveBadge');
 
     const persistBook = async () => {
+      container.querySelectorAll('.spt-sh-cell-input').forEach((inp) => {
+        if (document.activeElement === inp) {
+          const ir = Number(inp.dataset.r);
+          const ic = Number(inp.dataset.c);
+          if (normRows[ir]) normRows[ir][ic] = inp.value;
+        }
+      });
       book.sheets[activeSheetIdx].rows = normRows;
       file.content = JSON.stringify(book);
       await saveFileRecord(file);
@@ -1117,11 +1169,21 @@ window.SPT.OfficeCodeStudio = (() => {
 
     const syncSelectionVisuals = () => {
       if (nameBox) nameBox.textContent = formatRangeLabel();
+      container.querySelectorAll('.spt-sh-drag-handle').forEach((h) => h.remove());
+      const b = getSelectedBounds(normRows, selState);
+
       container.querySelectorAll('.spt-sh-cell-td').forEach((td) => {
         const r = Number(td.dataset.tdr);
         const c = Number(td.dataset.tdc);
         td.classList.toggle('spt-sh-cell-selected', isCellSelected(r, c));
         td.classList.toggle('spt-sh-cell-anchor', r === activeCell.r && c === activeCell.c);
+        if (r === b.maxR && c === b.maxC) {
+          const handle = document.createElement('div');
+          handle.className = 'spt-sh-drag-handle';
+          handle.title = 'Drag to select range';
+          handle.addEventListener('pointerdown', startCornerHandleDrag);
+          td.appendChild(handle);
+        }
       });
       container.querySelectorAll('[data-rowhdr]').forEach((el) => {
         el.classList.toggle('spt-sh-hdr-active', selState.mode === 'rows' && selState.rowsSet.has(Number(el.dataset.rowhdr)));
@@ -1129,6 +1191,17 @@ window.SPT.OfficeCodeStudio = (() => {
       container.querySelectorAll('[data-colhdr]').forEach((el) => {
         el.classList.toggle('spt-sh-hdr-active', selState.mode === 'cols' && selState.colsSet.has(Number(el.dataset.colhdr)));
       });
+
+      const pill = container.querySelector('#shSelPill');
+      const statsEl = container.querySelector('#shSelStats');
+      if (pill && statsEl) {
+        const show = isMultiSelected();
+        pill.classList.toggle('d-none', !show);
+        if (show) {
+          const st = getSelectionQuickStats();
+          statsEl.textContent = `${formatRangeLabel()} (${st.cellCount} cells${st.numCount ? ` • SUM: ${st.sum}` : ''})`;
+        }
+      }
     };
 
     const applyPastePayload = async (payload) => {
@@ -1152,10 +1225,16 @@ window.SPT.OfficeCodeStudio = (() => {
       renderView();
     };
 
-    const copySelectedToClipboard = async () => {
+    const copySelectedToClipboard = async (isCut = false) => {
       const rows2d = extractSelectedRows2D(normRows, selState);
       const { text, html } = StudioCore.ClipboardService.buildTableClipboardPayload(rows2d);
-      if (!text) return;
+      if (!rows2d.length) return;
+      internalSheetClipboard = { rows2d: rows2d.map((r) => [...r]), text, html };
+      if (isCut) {
+        pushUndo();
+        forEachSelectedCell(normRows, (r, c) => { normRows[r][c] = ''; });
+        await persistBook();
+      }
       try {
         if (navigator.clipboard && window.ClipboardItem) {
           await navigator.clipboard.write([
@@ -1167,25 +1246,82 @@ window.SPT.OfficeCodeStudio = (() => {
         } else if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text);
         }
-        Utils.showToast(`Copied ${rows2d.length}×${rows2d[0]?.length || 1} range`, 'success');
       } catch (_) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        Utils.showToast(`Copied ${rows2d.length}×${rows2d[0]?.length || 1} range`, 'success');
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        } catch (__) {}
+      }
+      Utils.showToast(`${isCut ? 'Cut' : 'Copied'} ${rows2d.length}×${rows2d[0]?.length || 1} range`, 'success');
+      if (isCut) renderView();
+    };
+
+    // Unified Pointer Drag (Desktop Mouse + Android Touch) for Handle, Cells, Rows & Cols
+    let dragMode = null; // 'cells' | 'rows' | 'cols'
+    let dragStartIdx = 0;
+
+    function startCornerHandleDrag(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragMode = 'cells';
+      selState.mode = 'cells';
+      selState.r1 = activeCell.r;
+      selState.c1 = activeCell.c;
+    }
+
+    const onGlobalPointerMove = (e) => {
+      if (!dragMode || typeof document.elementFromPoint !== 'function') return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      if (!el) return;
+      if (dragMode === 'cells') {
+        const td = el.closest?.('.spt-sh-cell-td');
+        if (!td) return;
+        const r = Number(td.dataset.tdr);
+        const c = Number(td.dataset.tdc);
+        if (selState.r2 !== r || selState.c2 !== c) {
+          selState.mode = 'cells';
+          selState.r2 = r;
+          selState.c2 = c;
+          syncSelectionVisuals();
+        }
+      } else if (dragMode === 'rows') {
+        const rh = el.closest?.('[data-rowhdr]');
+        if (!rh) return;
+        const r = Number(rh.dataset.rowhdr);
+        const s = new Set();
+        for (let i = Math.min(dragStartIdx, r); i <= Math.max(dragStartIdx, r); i++) s.add(i);
+        selState = { mode: 'rows', r1: dragStartIdx, c1: 0, r2: r, c2: colCount - 1, rowsSet: s, colsSet: new Set(), anchor: { r: dragStartIdx, c: 0 } };
+        syncSelectionVisuals();
+      } else if (dragMode === 'cols') {
+        const ch = el.closest?.('[data-colhdr]');
+        if (!ch) return;
+        const c = Number(ch.dataset.colhdr);
+        const s = new Set();
+        for (let i = Math.min(dragStartIdx, c); i <= Math.max(dragStartIdx, c); i++) s.add(i);
+        selState = { mode: 'cols', r1: 0, c1: dragStartIdx, r2: normRows.length - 1, c2: c, rowsSet: new Set(), colsSet: s, anchor: { r: 0, c: dragStartIdx } };
+        syncSelectionVisuals();
       }
     };
 
-    // Mouse Drag & Shift/Ctrl Selection on Cells
-    let isDraggingRange = false;
+    const onGlobalPointerUp = () => { dragMode = null; };
+    window.addEventListener('pointermove', onGlobalPointerMove);
+    window.addEventListener('pointerup', onGlobalPointerUp);
+    window.addEventListener('pointercancel', onGlobalPointerUp);
+    shPointerCleanup = () => {
+      window.removeEventListener('pointermove', onGlobalPointerMove);
+      window.removeEventListener('pointerup', onGlobalPointerUp);
+      window.removeEventListener('pointercancel', onGlobalPointerUp);
+    };
+
     container.querySelectorAll('.spt-sh-cell-input').forEach((inp) => {
       const r = Number(inp.dataset.r);
       const c = Number(inp.dataset.c);
-      inp.addEventListener('mousedown', (e) => {
-        if (e.shiftKey) {
+      inp.addEventListener('pointerdown', (e) => {
+        if (e.shiftKey || shMultiSelectMode) {
           e.preventDefault();
           selState = {
             mode: 'cells',
@@ -1200,15 +1336,8 @@ window.SPT.OfficeCodeStudio = (() => {
           syncSelectionVisuals();
           return;
         }
-        isDraggingRange = true;
+        if (e.pointerType === 'mouse') dragMode = 'cells';
         resetSelection(r, c);
-        syncSelectionVisuals();
-      });
-      inp.addEventListener('mouseenter', () => {
-        if (!isDraggingRange) return;
-        selState.mode = 'cells';
-        selState.r2 = r;
-        selState.c2 = c;
         syncSelectionVisuals();
       });
       inp.addEventListener('focus', () => {
@@ -1241,22 +1370,30 @@ window.SPT.OfficeCodeStudio = (() => {
           e.preventDefault();
           selState = { mode: 'cells', r1: 0, c1: 0, r2: normRows.length - 1, c2: colCount - 1, rowsSet: new Set(), colsSet: new Set(), anchor: { r: 0, c: 0 } };
           syncSelectionVisuals();
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && (selState.mode !== 'cells' || selState.r1 !== selState.r2 || selState.c1 !== selState.c2)) {
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && isMultiSelected()) {
           e.preventDefault();
-          await copySelectedToClipboard();
+          await copySelectedToClipboard(false);
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x' && isMultiSelected()) {
+          e.preventDefault();
+          await copySelectedToClipboard(true);
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
           container.querySelector('#shUndoBtn')?.click();
         }
       });
     });
-    window.addEventListener('mouseup', () => { isDraggingRange = false; }, { once: false });
 
-    // Multi-Row Selection (Click / Shift+Click / Ctrl+Click)
+    // Multi-Row Selection (Tap / Drag / Multi-Select / Shift+Click / Ctrl+Click)
     container.querySelectorAll('[data-rowhdr]').forEach((el) => {
+      const r = Number(el.dataset.rowhdr);
+      el.addEventListener('pointerdown', (e) => {
+        if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !shMultiSelectMode) {
+          dragMode = 'rows';
+          dragStartIdx = r;
+        }
+      });
       el.addEventListener('click', (e) => {
-        const r = Number(el.dataset.rowhdr);
-        if (e.shiftKey && shAnchorHeader?.type === 'row') {
+        if ((e.shiftKey || shMultiSelectMode) && shAnchorHeader?.type === 'row') {
           const s = new Set(e.ctrlKey || e.metaKey ? selState.rowsSet : []);
           for (let i = Math.min(shAnchorHeader.idx, r); i <= Math.max(shAnchorHeader.idx, r); i++) s.add(i);
           selState = { mode: 'rows', r1: r, c1: 0, r2: r, c2: colCount - 1, rowsSet: s, colsSet: new Set(), anchor: { r, c: 0 } };
@@ -1274,11 +1411,17 @@ window.SPT.OfficeCodeStudio = (() => {
       });
     });
 
-    // Multi-Column Selection (Click / Shift+Click / Ctrl+Click)
+    // Multi-Column Selection (Tap / Drag / Multi-Select / Shift+Click / Ctrl+Click)
     container.querySelectorAll('[data-colhdr]').forEach((el) => {
+      const c = Number(el.dataset.colhdr);
+      el.addEventListener('pointerdown', (e) => {
+        if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !shMultiSelectMode) {
+          dragMode = 'cols';
+          dragStartIdx = c;
+        }
+      });
       el.addEventListener('click', (e) => {
-        const c = Number(el.dataset.colhdr);
-        if (e.shiftKey && shAnchorHeader?.type === 'col') {
+        if ((e.shiftKey || shMultiSelectMode) && shAnchorHeader?.type === 'col') {
           const s = new Set(e.ctrlKey || e.metaKey ? selState.colsSet : []);
           for (let i = Math.min(shAnchorHeader.idx, c); i <= Math.max(shAnchorHeader.idx, c); i++) s.add(i);
           selState = { mode: 'cols', r1: 0, c1: c, r2: normRows.length - 1, c2: c, rowsSet: new Set(), colsSet: s, anchor: { r: 0, c } };
@@ -1300,6 +1443,8 @@ window.SPT.OfficeCodeStudio = (() => {
       selState = { mode: 'cells', r1: 0, c1: 0, r2: normRows.length - 1, c2: colCount - 1, rowsSet: new Set(), colsSet: new Set(), anchor: { r: 0, c: 0 } };
       syncSelectionVisuals();
     });
+
+    syncSelectionVisuals();
 
     // Grid Paste Listener (HTML Table / TSV / CSV)
     container.querySelector('#shGridTable')?.addEventListener('paste', async (e) => {
@@ -1324,7 +1469,7 @@ window.SPT.OfficeCodeStudio = (() => {
       modal.show();
     };
 
-    container.querySelector('#shPasteTableBtn')?.addEventListener('click', async () => {
+    const handlePasteAction = async () => {
       try {
         if (navigator.clipboard?.read) {
           const items = await navigator.clipboard.read();
@@ -1342,8 +1487,15 @@ window.SPT.OfficeCodeStudio = (() => {
           if (m.length) { await applyPastePayload(m); return; }
         }
       } catch (_) {}
+      if (internalSheetClipboard?.rows2d?.length) {
+        await applyPastePayload(internalSheetClipboard.rows2d);
+        return;
+      }
       openPasteModal();
-    });
+    };
+
+    container.querySelector('#shPasteTableBtn')?.addEventListener('click', handlePasteAction);
+    container.querySelector('#shPillPaste')?.addEventListener('click', handlePasteAction);
 
     container.querySelector('#shPasteConfirmBtn')?.addEventListener('click', async () => {
       const richHtml = container.querySelector('#shPasteRichBox')?.innerHTML || '';
@@ -1353,14 +1505,30 @@ window.SPT.OfficeCodeStudio = (() => {
       await applyPastePayload(m);
     });
 
-    container.querySelector('#shCopyRangeBtn')?.addEventListener('click', copySelectedToClipboard);
+    container.querySelector('#shCopyRangeBtn')?.addEventListener('click', () => copySelectedToClipboard(false));
+    container.querySelector('#shCutRangeBtn')?.addEventListener('click', () => copySelectedToClipboard(true));
+    container.querySelector('#shPillCopy')?.addEventListener('click', () => copySelectedToClipboard(false));
+    container.querySelector('#shPillCut')?.addEventListener('click', () => copySelectedToClipboard(true));
+    container.querySelector('#shPillFillD')?.addEventListener('click', () => container.querySelector('#shFillDownBtn')?.click());
+    container.querySelector('#shPillClear')?.addEventListener('click', () => container.querySelector('#shClearBtn')?.click());
 
-    formulaBar?.addEventListener('change', async (e) => {
+    const toggleMultiMode = () => {
+      shMultiSelectMode = !shMultiSelectMode;
+      Utils.showToast(shMultiSelectMode ? 'Multi-Select ON: tap rows, cols, or cells to extend range' : 'Multi-Select OFF', 'info');
+      renderView();
+    };
+    container.querySelector('#shMultiModeBtn')?.addEventListener('click', toggleMultiMode);
+    container.querySelector('#shMobMultiBtn')?.addEventListener('click', toggleMultiMode);
+
+    const applyFormulaBar = async () => {
       pushUndo();
-      normRows[activeCell.r][activeCell.c] = e.target.value;
+      normRows[activeCell.r][activeCell.c] = formulaBar.value;
       await persistBook();
       renderView();
-    });
+    };
+    formulaBar?.addEventListener('change', applyFormulaBar);
+    container.querySelector('#shFxOkBtn')?.addEventListener('click', applyFormulaBar);
+    container.querySelector('#shFxCancelBtn')?.addEventListener('click', () => { formulaBar.value = normRows[activeCell.r]?.[activeCell.c] ?? ''; });
 
     // Undo / Redo
     container.querySelector('#shUndoBtn')?.addEventListener('click', async () => {
@@ -1659,9 +1827,10 @@ window.SPT.OfficeCodeStudio = (() => {
           <span class="fw-bold">${Utils.escapeHtml(file.name)}</span>
         </div>
         <div class="d-flex flex-wrap gap-1">
+          <button type="button" class="btn btn-sm btn-info text-white fw-semibold" id="cdTopNewFileBtn" title="Create New File in Project"><i class="bi bi-file-earmark-plus me-1"></i>+ File</button>
           <button type="button" class="btn btn-sm btn-primary" id="cdSaveBtn"><i class="bi bi-save me-1"></i>Save (Ctrl+S)</button>
-          <button type="button" class="btn btn-sm btn-success" id="cdRunBtn"><i class="bi bi-play-fill me-1"></i>Run Preview</button>
-          <button type="button" class="btn btn-sm btn-warning fw-semibold" id="cdZipBtn"><i class="bi bi-file-earmark-zip me-1"></i>Export Project ZIP</button>
+          <button type="button" class="btn btn-sm btn-success" id="cdRunBtn"><i class="bi bi-play-fill me-1"></i>Run</button>
+          <button type="button" class="btn btn-sm btn-warning fw-semibold" id="cdZipBtn"><i class="bi bi-file-earmark-zip me-1"></i>ZIP</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" id="cdToggleSideBtn" title="Toggle Explorer"><i class="bi bi-layout-sidebar"></i></button>
         </div>
       </div>
@@ -1681,18 +1850,62 @@ window.SPT.OfficeCodeStudio = (() => {
               ${ideActivity === 'explorer' ? `
                 <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom border-secondary">
                   <span class="fw-bold text-uppercase" style="font-size:0.7rem;">Explorer</span>
-                  ${isProject ? `
-                    <div class="d-flex gap-1">
-                      <button type="button" class="btn btn-sm btn-link text-light p-0" id="cdNewFileBtn" title="New File (e.g. css/app.css)"><i class="bi bi-file-earmark-plus"></i></button>
-                    </div>
-                  ` : ''}
-                </div>
-                ${allPaths.map((p) => `
-                  <div class="d-flex justify-content-between align-items-center py-1 px-1 rounded ${p === ideActivePath ? 'bg-primary text-white' : ''}" style="cursor:pointer;" data-cdpath="${Utils.escapeHtml(p)}">
-                    <span class="text-truncate"><i class="bi ${getFileIcon((p.split('.').pop() || '').toLowerCase())} me-1"></i>${Utils.escapeHtml(p)}</span>
-                    ${isProject && allPaths.length > 1 ? `<button type="button" class="btn btn-link text-danger p-0 ms-1" data-cddelfile="${Utils.escapeHtml(p)}" title="Delete">×</button>` : ''}
+                  <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-link text-info p-0" id="cdNewFileBtn" title="New File (e.g. css/app.css)"><i class="bi bi-file-earmark-plus"></i></button>
+                    <button type="button" class="btn btn-sm btn-link text-warning p-0" id="cdNewFolderBtn" title="New Folder"><i class="bi bi-folder-plus"></i></button>
+                    <label class="btn btn-sm btn-link text-light p-0 mb-0" title="Upload Files into Project"><i class="bi bi-upload"></i><input type="file" id="cdUploadFilesInp" multiple hidden></label>
                   </div>
-                `).join('')}
+                </div>
+
+                <!-- Inline New File / Folder Input (no prompt popup needed on Android/Desktop) -->
+                <div class="d-none mb-2 p-1 rounded bg-black bg-opacity-50 border border-secondary" id="cdInlineCreateRow">
+                  <div class="input-group input-group-sm">
+                    <input type="text" class="form-control form-control-sm bg-dark text-light border-secondary" id="cdInlineCreateInp" placeholder="e.g. css/app.css">
+                    <button type="button" class="btn btn-success btn-sm px-2" id="cdInlineCreateOk" title="Create"><i class="bi bi-check-lg"></i></button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-2" id="cdInlineCreateCancel" title="Cancel"><i class="bi bi-x"></i></button>
+                  </div>
+                  <div class="d-flex flex-wrap gap-1 mt-1">
+                    <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.65rem;" data-cdtpl="page.html">+HTML</button>
+                    <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.65rem;" data-cdtpl="css/custom.css">+CSS</button>
+                    <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.65rem;" data-cdtpl="js/app.js">+JS</button>
+                    <button type="button" class="btn btn-outline-secondary py-0 px-1" style="font-size:0.65rem;" data-cdtpl="data/config.json">+JSON</button>
+                  </div>
+                </div>
+
+                <!-- Hierarchical Folder + File Tree -->
+                ${(() => {
+                  const seenFolders = new Set();
+                  const rowsHtml = [];
+                  for (const p of allPaths) {
+                    const parts = p.split('/');
+                    if (parts.length > 1) {
+                      const dir = parts.slice(0, -1).join('/');
+                      if (!seenFolders.has(dir)) {
+                        seenFolders.add(dir);
+                        rowsHtml.push(`
+                          <div class="d-flex justify-content-between align-items-center py-1 px-1 text-warning-emphasis fw-semibold" style="font-size:0.78rem;">
+                            <span class="text-truncate"><i class="bi bi-folder2-open me-1 text-warning"></i>${Utils.escapeHtml(dir)}/</span>
+                            <button type="button" class="btn btn-link text-info p-0 ms-1" data-cdnewindir="${Utils.escapeHtml(dir)}" title="New file in ${Utils.escapeHtml(dir)}"><i class="bi bi-plus-lg"></i></button>
+                          </div>
+                        `);
+                      }
+                    }
+                    const isKeep = p.endsWith('/.keep');
+                    const indent = parts.length > 1 ? 'ps-3' : '';
+                    const label = parts[parts.length - 1];
+                    if (isKeep) continue;
+                    rowsHtml.push(`
+                      <div class="d-flex justify-content-between align-items-center py-1 px-1 rounded ${indent} ${p === ideActivePath ? 'bg-primary text-white' : ''}" style="cursor:pointer;" data-cdpath="${Utils.escapeHtml(p)}">
+                        <span class="text-truncate"><i class="bi ${getFileIcon((label.split('.').pop() || '').toLowerCase())} me-1"></i>${Utils.escapeHtml(label)}</span>
+                        <span class="d-inline-flex gap-1 ms-1">
+                          ${isProject ? `<button type="button" class="btn btn-link text-light opacity-75 p-0" data-cdrenfile="${Utils.escapeHtml(p)}" title="Rename"><i class="bi bi-pencil" style="font-size:0.7rem;"></i></button>` : ''}
+                          ${isProject && allPaths.length > 1 ? `<button type="button" class="btn btn-link text-danger p-0" data-cddelfile="${Utils.escapeHtml(p)}" title="Delete">×</button>` : ''}
+                        </span>
+                      </div>
+                    `);
+                  }
+                  return rowsHtml.join('');
+                })()}
               ` : ideActivity === 'search' ? `
                 <div class="fw-bold text-uppercase mb-2" style="font-size:0.7rem;">Search Project</div>
                 <input type="search" class="form-control form-control-sm mb-2 bg-dark text-light border-secondary" id="cdProjSearch" placeholder="Find text...">
@@ -1760,8 +1973,8 @@ window.SPT.OfficeCodeStudio = (() => {
 
       <!-- Mobile Android-style IDE Action Bar -->
       <div class="spt-office-mobile-bar mt-2 no-print">
+        <button type="button" class="btn btn-outline-info" id="cdMobNewFileBtn"><i class="bi bi-file-earmark-plus"></i><span>+File</span></button>
         <button type="button" class="btn btn-outline-secondary" id="cdMobSideBtn"><i class="bi bi-folder2-open"></i><span>Explorer</span></button>
-        <button type="button" class="btn btn-outline-secondary" id="cdMobSearchBtn"><i class="bi bi-search"></i><span>Search</span></button>
         <button type="button" class="btn btn-success" id="cdMobRunBtn"><i class="bi bi-play-fill"></i><span>Run</span></button>
         <button type="button" class="btn btn-warning" id="cdMobZipBtn"><i class="bi bi-file-earmark-zip"></i><span>ZIP</span></button>
         <button type="button" class="btn btn-primary" id="cdMobSaveBtn"><i class="bi bi-save"></i><span>Save</span></button>
@@ -1842,7 +2055,7 @@ window.SPT.OfficeCodeStudio = (() => {
     container.querySelectorAll('[data-cdvp]').forEach((b) => b.addEventListener('click', () => { syncBuffer(); idePreviewMode = b.getAttribute('data-cdvp'); renderView(); }));
 
     container.querySelectorAll('[data-cdpath]').forEach((el) => el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-cddelfile]')) return;
+      if (e.target.closest('[data-cddelfile], [data-cdrenfile]')) return;
       syncBuffer();
       ideActivePath = el.getAttribute('data-cdpath');
       if (!ideOpenTabs.includes(ideActivePath)) ideOpenTabs.push(ideActivePath);
@@ -1853,18 +2066,116 @@ window.SPT.OfficeCodeStudio = (() => {
       ideActivePath = b.getAttribute('data-cdtab');
       renderView();
     }));
-    container.querySelector('#cdNewFileBtn')?.addEventListener('click', async () => {
-      const p = window.prompt('New file path (e.g. css/theme.css or images/note.txt):', 'page.html');
-      if (!p || !p.trim()) return;
-      const clean = StudioCore.sanitizeEntryName(p.trim());
+    const ensureProjectMode = () => {
+      if (isProject && proj) return;
+      const prevContent = getEditorValue();
+      const origName = StudioCore.sanitizeEntryName(file.name || 'index.html');
+      proj = { files: { [origName]: prevContent } };
+      file.type = 'project';
+      file.content = JSON.stringify(proj);
+      ideActivePath = origName;
+      if (!ideOpenTabs.includes(origName)) ideOpenTabs = [origName];
+    };
+
+    const addFileToProject = async (rawPath, initialContent = '') => {
+      const clean = StudioCore.sanitizeEntryName((rawPath || '').trim());
+      if (!clean) return;
       syncBuffer();
-      proj.files[clean] = '';
+      ensureProjectMode();
+      if (proj.files[clean] === undefined) proj.files[clean] = initialContent;
       ideActivePath = clean;
       if (!ideOpenTabs.includes(clean)) ideOpenTabs.push(clean);
       file.content = JSON.stringify(proj);
       await saveFileRecord(file);
+      Utils.showToast(`Created ${clean}`, 'success');
+      renderView();
+    };
+
+    const openInlineCreator = (prefill = '', isFolderMode = false) => {
+      if (!ideSidebarOpen || ideActivity !== 'explorer') {
+        syncBuffer();
+        ideSidebarOpen = true;
+        ideActivity = 'explorer';
+        renderView();
+        setTimeout(() => container.querySelector('#cdNewFileBtn')?.click(), 30);
+        return;
+      }
+      const row = container.querySelector('#cdInlineCreateRow');
+      const inp = container.querySelector('#cdInlineCreateInp');
+      if (!row || !inp) return;
+      row.dataset.mode = isFolderMode ? 'folder' : 'file';
+      row.classList.remove('d-none');
+      inp.placeholder = isFolderMode ? 'Folder name (e.g. components)' : 'File path (e.g. css/app.css)';
+      inp.value = prefill;
+      inp.focus();
+    };
+
+    container.querySelector('#cdNewFileBtn')?.addEventListener('click', () => openInlineCreator('', false));
+    container.querySelector('#cdTopNewFileBtn')?.addEventListener('click', () => openInlineCreator('', false));
+    container.querySelector('#cdMobNewFileBtn')?.addEventListener('click', () => openInlineCreator('', false));
+    container.querySelector('#cdNewFolderBtn')?.addEventListener('click', () => openInlineCreator('', true));
+    container.querySelectorAll('[data-cdnewindir]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openInlineCreator(`${b.getAttribute('data-cdnewindir')}/`, false);
+    }));
+    container.querySelectorAll('[data-cdtpl]').forEach((b) => b.addEventListener('click', () => {
+      addFileToProject(b.getAttribute('data-cdtpl'), '');
+    }));
+
+    const submitInlineCreate = async () => {
+      const row = container.querySelector('#cdInlineCreateRow');
+      const inp = container.querySelector('#cdInlineCreateInp');
+      const val = (inp?.value || '').trim();
+      if (!val) return;
+      if (row?.dataset.mode === 'folder') {
+        const dir = StudioCore.sanitizeEntryName(val).replace(/\/+$/, '');
+        if (!dir) return;
+        await addFileToProject(`${dir}/index.js`, `// ${dir}/index.js\n`);
+      } else {
+        await addFileToProject(val, '');
+      }
+    };
+    container.querySelector('#cdInlineCreateOk')?.addEventListener('click', submitInlineCreate);
+    container.querySelector('#cdInlineCreateCancel')?.addEventListener('click', () => container.querySelector('#cdInlineCreateRow')?.classList.add('d-none'));
+    container.querySelector('#cdInlineCreateInp')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitInlineCreate(); }
+      else if (e.key === 'Escape') container.querySelector('#cdInlineCreateRow')?.classList.add('d-none');
+    });
+
+    container.querySelector('#cdUploadFilesInp')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      syncBuffer();
+      ensureProjectMode();
+      for (const uf of files) {
+        const txt = await uf.text();
+        const clean = StudioCore.sanitizeEntryName(uf.name);
+        proj.files[clean] = txt;
+        ideActivePath = clean;
+        if (!ideOpenTabs.includes(clean)) ideOpenTabs.push(clean);
+      }
+      file.content = JSON.stringify(proj);
+      await saveFileRecord(file);
+      Utils.showToast(`Added ${files.length} file(s) to project`, 'success');
       renderView();
     });
+
+    container.querySelectorAll('[data-cdrenfile]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const oldPath = b.getAttribute('data-cdrenfile');
+      const next = window.prompt('Rename / move file path:', oldPath);
+      if (!next || !next.trim() || next.trim() === oldPath) return;
+      const clean = StudioCore.sanitizeEntryName(next.trim());
+      syncBuffer();
+      proj.files[clean] = proj.files[oldPath] ?? '';
+      delete proj.files[oldPath];
+      ideOpenTabs = ideOpenTabs.map((t) => (t === oldPath ? clean : t));
+      if (ideActivePath === oldPath) ideActivePath = clean;
+      file.content = JSON.stringify(proj);
+      await saveFileRecord(file);
+      renderView();
+    }));
+
     container.querySelectorAll('[data-cddelfile]').forEach((b) => b.addEventListener('click', async (e) => {
       e.stopPropagation();
       const target = b.getAttribute('data-cddelfile');
