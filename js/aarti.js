@@ -8,7 +8,7 @@ window.SPT.Aarti = (() => {
 
   const { DB, Utils } = window.SPT;
 
-  let activeTab = 'aarti'; // 'aarti' | 'mantra' | 'stotra' | 'haripath' | 'favorites' | 'chanting' | 'all'
+  let activeTab = 'marathi-aarti'; // 'marathi-aarti' | 'hindi-aarti' | 'mantra' | 'stotra' | 'haripath' | 'favorites' | 'chanting'
   let activeCategory = 'all';
   let searchQuery = '';
   let readingId = null;
@@ -80,13 +80,11 @@ window.SPT.Aarti = (() => {
 
     if (activeTab === 'favorites') {
       list = list.filter((i) => favorites.includes(i.id));
-    } else if (activeTab === 'recent') {
-      list = recentIds.map((id) => items.find((i) => i.id === id)).filter(Boolean);
-    } else if (['aarti', 'mantra', 'stotra', 'haripath'].includes(activeTab)) {
-      list = list.filter((i) => (i.section || 'aarti') === activeTab);
+    } else if (['marathi-aarti', 'hindi-aarti', 'mantra', 'stotra', 'haripath'].includes(activeTab)) {
+      list = list.filter((i) => i.section === activeTab);
     }
 
-    if ((activeTab === 'aarti' || activeTab === 'all') && activeCategory !== 'all') {
+    if (['marathi-aarti', 'hindi-aarti', 'stotra'].includes(activeTab) && activeCategory !== 'all') {
       list = list.filter((i) => i.category === activeCategory);
     }
 
@@ -130,19 +128,19 @@ window.SPT.Aarti = (() => {
     const daily = getDailyPrayer();
     const filtered = getFilteredItems();
 
-    const sectionItems = (sec) => items.filter((i) => (i.section || 'aarti') === sec);
+    const sectionItems = (sec) => items.filter((i) => i.section === sec);
     const tabs = [
-      { id: 'aarti', label: `🪔 आरती (${sectionItems('aarti').length})` },
+      { id: 'marathi-aarti', label: `🪔 मराठी आरती (${sectionItems('marathi-aarti').length})` },
+      { id: 'hindi-aarti', label: `🪔 हिंदी आरती (${sectionItems('hindi-aarti').length})` },
       { id: 'mantra', label: `🕉️ मंत्र (${sectionItems('mantra').length})` },
       { id: 'stotra', label: `🛕 स्तोत्र (${sectionItems('stotra').length})` },
       { id: 'haripath', label: `📖 हरिपाठ (${sectionItems('haripath').length})` },
       { id: 'favorites', label: `⭐ आवडते (${favorites.length})` },
-      { id: 'chanting', label: '📿 जप माळ' },
-      { id: 'all', label: `📚 सर्व (${items.length})` }
+      { id: 'chanting', label: '📿 जप माळ' }
     ];
 
-    const showDeityBar = activeTab === 'aarti' || activeTab === 'all';
-    const baseForCounts = activeTab === 'aarti' ? sectionItems('aarti') : items;
+    const showDeityBar = ['marathi-aarti', 'hindi-aarti', 'stotra'].includes(activeTab);
+    const baseForCounts = sectionItems(activeTab);
 
     container.innerHTML = `
       <div class="spt-aarti-shell">
@@ -165,7 +163,7 @@ window.SPT.Aarti = (() => {
         </div>
 
         ${activeTab === 'chanting' ? renderChantingHtml() : `
-          ${daily && (activeTab === 'aarti' || activeTab === 'all') && !searchQuery.trim() && activeCategory === 'all' ? `
+          ${daily && activeTab === 'marathi-aarti' && !searchQuery.trim() && activeCategory === 'all' ? `
             <div class="spt-aarti-card mb-3" style="background: linear-gradient(135deg, rgba(255,217,138,0.28), rgba(255,253,248,0.9)); border-color: var(--sp-accent);" data-aopen="${daily.id}">
               <div class="spt-aarti-icon-box">${daily.icon || '🪔'}</div>
               <div class="flex-grow-1 min-w-0">
@@ -237,7 +235,7 @@ window.SPT.Aarti = (() => {
     }
 
     // Group by category header when viewing All categories without search
-    const shouldGroup = (activeTab === 'aarti' || activeTab === 'all') && activeCategory === 'all' && !searchQuery.trim();
+    const shouldGroup = ['marathi-aarti', 'hindi-aarti', 'stotra'].includes(activeTab) && activeCategory === 'all' && !searchQuery.trim();
     if (shouldGroup) {
       const deityCats = categories.filter((c) => c.id !== 'all');
       const groupsHtml = deityCats.map((cat) => {
@@ -420,6 +418,7 @@ window.SPT.Aarti = (() => {
     container.querySelectorAll('[data-atab]').forEach((b) => {
       b.addEventListener('click', () => {
         activeTab = b.getAttribute('data-atab');
+        activeCategory = 'all';
         renderAartiView();
       });
     });
