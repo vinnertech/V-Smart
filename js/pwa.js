@@ -88,6 +88,15 @@ window.SPT.PWA = (() => {
     }, 3500);
   }
 
+  let swReg = null;
+
+  function checkForUpdates() {
+    if (swReg && navigator.onLine) {
+      return swReg.update().catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     const hadController = Boolean(navigator.serviceWorker.controller);
@@ -95,19 +104,24 @@ window.SPT.PWA = (() => {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshing) return;
       refreshing = true;
-      window.location.reload();
+      if (Utils?.showToast) Utils.showToast('New update applied — refreshing...', 'info');
+      setTimeout(() => window.location.reload(), 350);
     });
 
     window.addEventListener('load', async () => {
       try {
         const reg = await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
+        swReg = reg;
+        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         reg.update().catch(() => {});
 
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            reg.update().catch(() => {});
-          }
+          if (document.visibilityState === 'visible') checkForUpdates();
         });
+        window.addEventListener('online', checkForUpdates);
+        setInterval(() => {
+          if (document.visibilityState === 'visible') checkForUpdates();
+        }, 5 * 60 * 1000);
 
         reg.addEventListener('updatefound', () => {
           const newWorker = reg.installing;
@@ -176,6 +190,7 @@ window.SPT.PWA = (() => {
   return {
     init,
     triggerInstall,
-    isAppInstalled
+    isAppInstalled,
+    checkForUpdates
   };
 })();

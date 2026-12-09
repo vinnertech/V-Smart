@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'vsmart-v2.9.5';
+const CACHE_VERSION = 'vsmart-v2.9.6';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -91,7 +91,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const shellCache = await caches.open(APP_SHELL_CACHE);
-      await shellCache.addAll(APP_SHELL_ASSETS);
+      // Bypass HTTP cache ('reload') so fresh GitHub Pages files are always cached on new SW install
+      await Promise.allSettled(
+        APP_SHELL_ASSETS.map(async (assetUrl) => {
+          const isImmutable = assetUrl.includes('/vendor/') || assetUrl.includes('/icons/');
+          const req = new Request(assetUrl, { cache: isImmutable ? 'default' : 'reload' });
+          const resp = await fetch(req);
+          if (resp && resp.ok) {
+            await shellCache.put(assetUrl, resp);
+          }
+        })
+      );
 
       const runtimeCache = await caches.open(RUNTIME_CACHE);
       await Promise.allSettled(
@@ -121,6 +131,8 @@ self.addEventListener('activate', (event) => {
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();
+      const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      allClients.forEach((client) => client.postMessage({ type: 'SW_ACTIVATED', version: CACHE_VERSION }));
     })()
   );
 });
@@ -162,10 +174,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Same-origin static assets:
-  // Icons: Cache-first (rarely change). Code/CSS/Manifest: Network-first (no-cache) so GitHub Pages updates apply immediately.
+  // 1. Icons & Heavy Vendor libs (/icons/, /vendor/): Cache-First for instant offline startup
+  // 2. App Code/CSS/Data/Manifest (.js, .css, .json): Network-First (no-cache, 3.5s timeout) so GitHub pushes reflect immediately!
   if (url.origin === self.location.origin) {
-    const isIcon = url.pathname.includes('/icons/');
-    if (isIcon) {
+    const isImmutable = url.pathname.includes('/icons/') || url.pathname.includes('/vendor/');
+    if (isImmutable) {
       event.respondWith(
         (async () => {
           const cached = await caches.match(request, { ignoreSearch: true });
@@ -188,17 +201,21 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(APP_SHELL_CACHE);
-        const cached = await cache.match(request, { ignoreSearch: true });
-        const networkPromise = fetch(request)
-          .then((networkResp) => {
-            if (networkResp && networkResp.ok) {
-              cache.put(request, networkResp.clone());
-            }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+        try {
+          const networkResp = await fetch(request, { cache: 'no-cache', signal: controller?.signal });
+          if (timer) clearTimeout(timer);
+          if (networkResp && networkResp.ok) {
+            cache.put(request, networkResp.clone());
             return networkResp;
-          })
-          .catch(() => null);
+          }
+        } catch (_) {
+          if (timer) clearTimeout(timer);
+        }
 
-        return cached || (await networkPromise) || new Response('', { status: 504, statusText: 'Offline' });
+        const cached = await cache.match(request, { ignoreSearch: true });
+        return cached || new Response('', { status: 504, statusText: 'Offline' });
       })()
     );
     return;
