@@ -1110,6 +1110,8 @@ window.SPT.OfficeCodeStudio = (() => {
             <button type="button" class="btn btn-sm btn-outline-danger" id="shClearBtn" title="Clear Selected Range">Clear</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shSortAscBtn" title="Sort A-Z"><i class="bi bi-sort-alpha-down"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shSortDescBtn" title="Sort Z-A"><i class="bi bi-sort-alpha-up"></i></button>
+            <button type="button" class="btn btn-sm ${sheet.freezeTopRow ? 'btn-info text-white' : 'btn-outline-secondary'}" id="shFreezeRowBtn" title="Freeze Row 1 Header"><i class="bi bi-pin-angle"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="shColWidthBtn" title="Resize Column Width"><i class="bi bi-arrows-expand-vertical"></i></button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="shFindBtn" title="Find & Replace"><i class="bi bi-search"></i></button>
           </div>
 
@@ -1151,8 +1153,9 @@ window.SPT.OfficeCodeStudio = (() => {
               ${normRows.map((row, r) => {
                 if (hiddenRowSet.has(r)) return '';
                 const rAct = (selState.mode === 'rows' && selState.rowsSet.has(r)) ? 'spt-sh-hdr-active' : '';
+                const frozenStyle = (r === 0 && sheet.freezeTopRow) ? 'style="position:sticky;top:29px;z-index:4;background:var(--spt-card-bg);"' : '';
                 return `
-                  <tr>
+                  <tr ${frozenStyle}>
                     <td class="spt-sh-row-hdr ${rAct}" data-rowhdr="${r}" title="Tap/drag to select row(s)">${r + 1}</td>
                     ${row.map((val, c) => {
                       if (hiddenColSet.has(c)) return '';
@@ -1747,6 +1750,21 @@ window.SPT.OfficeCodeStudio = (() => {
     container.querySelector('#shClearBtn')?.addEventListener('click', async () => {
       pushUndo();
       forEachSelectedCell(normRows, (r, c) => { normRows[r][c] = ''; });
+      await persistBook();
+      renderView();
+    });
+    container.querySelector('#shFreezeRowBtn')?.addEventListener('click', async () => {
+      sheet.freezeTopRow = !sheet.freezeTopRow;
+      await persistBook();
+      Utils.showToast(sheet.freezeTopRow ? 'Row 1 frozen' : 'Row 1 unfrozen', 'info');
+      renderView();
+    });
+    container.querySelector('#shColWidthBtn')?.addEventListener('click', async () => {
+      const curW = sheet.colWidths[activeCell.c] || 96;
+      const w = window.prompt(`Column ${colLabel(activeCell.c)} width in px (60-400):`, String(curW));
+      if (w === null) return;
+      const num = Math.max(60, Math.min(400, Number(w) || 96));
+      sheet.colWidths[activeCell.c] = num;
       await persistBook();
       renderView();
     });
