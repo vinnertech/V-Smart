@@ -43,11 +43,7 @@ window.SPT.Backup = (() => {
     erpBatches: 'ERP Pharmacy Batches',
     erpExpenses: 'ERP Expenses',
     erpKotOrders: 'ERP Restaurant KOTs',
-    erpServiceJobs: 'ERP Service Jobs',
-    fitnessDaily: 'Fitness Daily Steps & Water',
-    fitnessWorkouts: 'Fitness Workouts',
-    fitnessMeasurements: 'Fitness Measurements',
-    fitnessGoals: 'Fitness Goals & Settings'
+    erpServiceJobs: 'ERP Service Jobs'
   };
 
   async function exportFullJson() {

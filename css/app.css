@@ -1213,30 +1213,3 @@ body.is-offline .spt-offline-bar {
   font-weight: 600;
   min-height: 60px;
 }
-
-/* ==================== HEALTH & FITNESS TRACKER ==================== */
-.spt-fit-hero {
-  background: linear-gradient(135deg, #059669 0%, #10b981 55%, #0284c7 100%);
-  color: #ffffff;
-  border: none;
-  box-shadow: 0 8px 24px rgba(5, 150, 105, 0.24);
-}
-
-.spt-fit-ring-wrap {
-  position: relative;
-  width: 164px;
-  height: 164px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.spt-fit-ring-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}

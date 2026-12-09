@@ -41,7 +41,6 @@ window.SPT.Dashboard = (() => {
     { id: 'vcard', cat: 'business', label: 'Visiting Card', icon: 'bi-credit-card-2-front', tone: 'spt-tile-pink', nav: 'visiting-card' },
     { id: 'erp', cat: 'business', label: 'Billing & POS', icon: 'bi-receipt-cutoff', tone: 'spt-tile-amber', nav: 'billing-erp' },
     { id: 'cal', cat: 'productivity', label: 'Calendar & Alarm', icon: 'bi-calendar-event', tone: 'spt-tile-blue', nav: 'calendar' },
-    { id: 'fit', cat: 'productivity', label: 'Health & Fitness', icon: 'bi-heart-pulse-fill', tone: 'spt-tile-pink', nav: 'fitness' },
     { id: 'aarti', cat: 'devotional', label: 'Aarti Sangrah', emoji: '🙏', tone: 'spt-tile-saffron', nav: 'aarti' },
     { id: 'bkp', cat: 'productivity', label: 'Create Backup', icon: 'bi-cloud-arrow-down', tone: 'spt-tile-cyan', action: 'backup' },
     { id: 'hist', cat: 'productivity', label: 'View History', icon: 'bi-clock-history', tone: 'spt-tile-gray', nav: 'calc-history' }

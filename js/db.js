@@ -44,11 +44,7 @@ window.SPT.DB = (() => {
     ERP_BATCHES: 'erpBatches',
     ERP_EXPENSES: 'erpExpenses',
     ERP_KOTS: 'erpKotOrders',
-    ERP_JOBS: 'erpServiceJobs',
-    FITNESS_DAILY: 'fitnessDaily',
-    FITNESS_WORKOUTS: 'fitnessWorkouts',
-    FITNESS_MEASUREMENTS: 'fitnessMeasurements',
-    FITNESS_GOALS: 'fitnessGoals'
+    ERP_JOBS: 'erpServiceJobs'
   };
 
   let dbInstance = null;
@@ -252,19 +248,6 @@ window.SPT.DB = (() => {
           { name: 'customerId', keyPath: 'customerId' },
           { name: 'status', keyPath: 'status' }
         ]);
-
-        // Health & Fitness Tracker Stores (v7)
-        ensureStore(STORES.FITNESS_DAILY, 'date', [
-          { name: 'updatedAt', keyPath: 'updatedAt' }
-        ]);
-        ensureStore(STORES.FITNESS_WORKOUTS, 'id', [
-          { name: 'date', keyPath: 'date' },
-          { name: 'type', keyPath: 'type' }
-        ]);
-        ensureStore(STORES.FITNESS_MEASUREMENTS, 'id', [
-          { name: 'date', keyPath: 'date' }
-        ]);
-        ensureStore(STORES.FITNESS_GOALS, 'key', []);
       };
 
       req.onsuccess = (event) => {
