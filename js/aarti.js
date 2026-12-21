@@ -13,6 +13,9 @@ window.SPT.Aarti = (() => {
   let searchQuery = '';
   let readingId = null;
   let favorites = [];
+  let priorityIds = [];
+  let hiddenIds = [];
+  let customizingAarti = false;
   let recentIds = [];
   let prefs = { fontSize: 19, readingMode: 'default' };
   let chantState = { count: 0, target: 108, malas: 0, soundOn: true };
@@ -26,16 +29,28 @@ window.SPT.Aarti = (() => {
   }
 
   async function reload() {
-    const [favRec, recRec, prefRec, chRec] = await Promise.all([
+    const [favRec, recRec, prefRec, chRec, priRec, hidRec] = await Promise.all([
       DB.get(DB.STORES.APP_SETTINGS, 'prayerFavorites'),
       DB.get(DB.STORES.APP_SETTINGS, 'prayerRecent'),
       DB.get(DB.STORES.APP_SETTINGS, 'prayerPrefs'),
-      DB.get(DB.STORES.APP_SETTINGS, 'prayerChanting')
+      DB.get(DB.STORES.APP_SETTINGS, 'prayerChanting'),
+      DB.get(DB.STORES.APP_SETTINGS, 'prayerPriority'),
+      DB.get(DB.STORES.APP_SETTINGS, 'prayerHidden')
     ]);
     favorites = Array.isArray(favRec?.value) ? favRec.value : [];
     recentIds = Array.isArray(recRec?.value) ? recRec.value : [];
+    priorityIds = Array.isArray(priRec?.value) ? priRec.value : [];
+    hiddenIds = Array.isArray(hidRec?.value) ? hidRec.value : [];
     if (prefRec?.value) prefs = { ...prefs, ...prefRec.value };
     if (chRec?.value) chantState = { ...chantState, ...chRec.value };
+  }
+
+  async function savePriority() {
+    await DB.put(DB.STORES.APP_SETTINGS, { key: 'prayerPriority', value: priorityIds });
+  }
+
+  async function saveHidden() {
+    await DB.put(DB.STORES.APP_SETTINGS, { key: 'prayerHidden', value: hiddenIds });
   }
 
   async function saveFavorites() {
@@ -76,7 +91,7 @@ window.SPT.Aarti = (() => {
 
   function getFilteredItems() {
     const { items } = getData();
-    let list = items;
+    let list = customizingAarti ? items : items.filter((i) => !hiddenIds.includes(i.id));
 
     if (activeTab === 'favorites') {
       list = list.filter((i) => favorites.includes(i.id));
@@ -92,7 +107,13 @@ window.SPT.Aarti = (() => {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter((i) => (`${i.title} ${i.author || ''} ${i.categoryLabel || ''} ${i.sectionLabel || ''} ${i.text}`).toLowerCase().includes(q));
     }
-    return list;
+
+    const priRank = new Map(priorityIds.map((id, idx) => [id, idx]));
+    return list.slice().sort((a, b) => {
+      const ra = priRank.has(a.id) ? priRank.get(a.id) : 999999;
+      const rb = priRank.has(b.id) ? priRank.get(b.id) : 999999;
+      return ra - rb;
+    });
   }
 
   function getDailyPrayer() {
@@ -153,7 +174,9 @@ window.SPT.Aarti = (() => {
                 <div class="small opacity-75 text-truncate">मराठी आरती • हिंदी आरती • मंत्र • स्तोत्र • हरिपाठ • जप माळ</div>
               </div>
             </div>
-            <span class="badge bg-warning text-dark fw-bold flex-shrink-0">Offline</span>
+            <button type="button" class="btn btn-sm ${customizingAarti ? 'btn-warning text-dark fw-bold' : 'btn-outline-light'} flex-shrink-0" id="aartiCustomizeBtn" title="Customize Priority &amp; Visibility">
+              <i class="bi bi-sliders me-1"></i>${customizingAarti ? 'Done' : 'Customize'}
+            </button>
           </div>
           <div class="spt-aarti-sec-tabs" role="tablist">
             ${tabs.map((t) => `
@@ -174,6 +197,32 @@ window.SPT.Aarti = (() => {
         ` : ''}
 
         ${activeTab === 'chanting' ? renderChantingHtml() : `
+          ${customizingAarti ? `
+            <div class="spt-card p-3 mb-3 border-warning">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="fw-bold small"><i class="bi bi-pin-angle-fill text-warning me-1"></i>Customize Aarti Screen (${priorityIds.length} Priority, ${hiddenIds.length} Hidden)</div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="aartiResetCustomBtn">Reset All</button>
+              </div>
+              <div class="small text-muted">Tap <i class="bi bi-pin-angle"></i> on any Aarti to show it first in Priority, use ↑/↓ to reorder Priority, or <i class="bi bi-eye"></i> to hide/show.</div>
+            </div>
+          ` : ''}
+
+          ${(() => {
+            const priItems = priorityIds
+              .map((id) => getData().items.find((x) => x.id === id))
+              .filter((x) => x && (customizingAarti || !hiddenIds.includes(x.id)));
+            if (!priItems.length || searchQuery.trim()) return '';
+            return `
+              <div class="spt-aarti-group-hdr">
+                <span>📌 प्राधान्य आरती / Priority Aarti</span>
+                <span class="badge rounded-pill" style="background:var(--sp-primary);color:#fff;">${priItems.length}</span>
+              </div>
+              <div class="row g-2 mb-3">
+                ${priItems.map((it, pidx) => renderItemCard(it, { showOrder: true, pidx, totalPri: priItems.length })).join('')}
+              </div>
+            `;
+          })()}
+
           ${daily && activeTab === 'marathi-aarti' && !searchQuery.trim() && activeCategory === 'all' ? `
             <div class="spt-aarti-card mb-3" style="background: linear-gradient(135deg, rgba(255,217,138,0.28), rgba(255,253,248,0.9)); border-color: var(--sp-accent);" data-aopen="${daily.id}">
               <div class="spt-aarti-icon-box">${daily.icon || '🪔'}</div>
@@ -215,20 +264,36 @@ window.SPT.Aarti = (() => {
     bindListEvents(container);
   }
 
-  function renderItemCard(item) {
+  function renderItemCard(item, opts = {}) {
     const isFav = favorites.includes(item.id);
+    const isPri = priorityIds.includes(item.id);
+    const isHidden = hiddenIds.includes(item.id);
     const meta = [item.categoryLabel, item.sectionLabel].filter(Boolean).join(' • ');
     return `
       <div class="col-12 col-md-6">
-        <div class="spt-aarti-card h-100" data-aopen="${item.id}" role="button" tabindex="0">
+        <div class="spt-aarti-card h-100 ${isHidden ? 'opacity-50' : ''}" data-aopen="${item.id}" role="button" tabindex="0">
           <div class="spt-aarti-icon-box">${item.icon || '🙏'}</div>
           <div class="flex-grow-1 min-w-0">
-            <div class="fw-bold text-truncate">${Utils.escapeHtml(item.title)}</div>
+            <div class="fw-bold text-truncate">${isPri ? '📌 ' : ''}${Utils.escapeHtml(item.title)}</div>
             <div class="small text-truncate" style="color:var(--sp-muted);">${Utils.escapeHtml(meta)}</div>
           </div>
-          <button type="button" class="btn btn-sm border-0 p-1 ${isFav ? 'text-warning' : 'text-muted'}" data-afav="${item.id}" title="Favorite">
-            <i class="bi bi-star${isFav ? '-fill' : ''} fs-5"></i>
-          </button>
+          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            ${opts.showOrder ? `
+              <button type="button" class="btn btn-sm border-0 p-1 text-secondary" data-apriup="${item.id}" ${opts.pidx === 0 ? 'disabled' : ''} title="Move Priority Up">↑</button>
+              <button type="button" class="btn btn-sm border-0 p-1 text-secondary" data-apridn="${item.id}" ${opts.pidx === opts.totalPri - 1 ? 'disabled' : ''} title="Move Priority Down">↓</button>
+            ` : ''}
+            <button type="button" class="btn btn-sm border-0 p-1 ${isPri ? 'text-primary' : 'text-muted'}" data-apri="${item.id}" title="${isPri ? 'Remove Priority' : 'Set Priority (Show First)'}">
+              <i class="bi bi-pin-angle${isPri ? '-fill' : ''}"></i>
+            </button>
+            ${customizingAarti ? `
+              <button type="button" class="btn btn-sm border-0 p-1 ${isHidden ? 'text-danger' : 'text-muted'}" data-ahide="${item.id}" title="${isHidden ? 'Show Aarti' : 'Hide Aarti'}">
+                <i class="bi bi-eye${isHidden ? '-slash' : ''}"></i>
+              </button>
+            ` : ''}
+            <button type="button" class="btn btn-sm border-0 p-1 ${isFav ? 'text-warning' : 'text-muted'}" data-afav="${item.id}" title="Favorite">
+              <i class="bi bi-star${isFav ? '-fill' : ''} fs-5"></i>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -502,6 +567,64 @@ window.SPT.Aarti = (() => {
         renderAartiView();
       });
     });
+
+    container.querySelector('#aartiCustomizeBtn')?.addEventListener('click', () => {
+      customizingAarti = !customizingAarti;
+      renderAartiView();
+    });
+    container.querySelector('#aartiResetCustomBtn')?.addEventListener('click', async () => {
+      priorityIds = [];
+      hiddenIds = [];
+      await Promise.all([savePriority(), saveHidden()]);
+      Utils.showToast('Aarti screen customizations reset', 'info');
+      renderAartiView();
+    });
+    container.querySelectorAll('[data-apri]').forEach((b) => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.getAttribute('data-apri');
+        const idx = priorityIds.indexOf(id);
+        if (idx >= 0) priorityIds.splice(idx, 1);
+        else priorityIds.push(id);
+        await savePriority();
+        renderAartiView();
+      });
+    });
+    container.querySelectorAll('[data-apriup]').forEach((b) => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.getAttribute('data-apriup');
+        const i = priorityIds.indexOf(id);
+        if (i > 0) {
+          [priorityIds[i - 1], priorityIds[i]] = [priorityIds[i], priorityIds[i - 1]];
+          await savePriority();
+          renderAartiView();
+        }
+      });
+    });
+    container.querySelectorAll('[data-apridn]').forEach((b) => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.getAttribute('data-apridn');
+        const i = priorityIds.indexOf(id);
+        if (i >= 0 && i < priorityIds.length - 1) {
+          [priorityIds[i + 1], priorityIds[i]] = [priorityIds[i], priorityIds[i + 1]];
+          await savePriority();
+          renderAartiView();
+        }
+      });
+    });
+    container.querySelectorAll('[data-ahide]').forEach((b) => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.getAttribute('data-ahide');
+        const idx = hiddenIds.indexOf(id);
+        if (idx >= 0) hiddenIds.splice(idx, 1);
+        else hiddenIds.push(id);
+        await saveHidden();
+        renderAartiView();
+      });
+    });
   }
 
   return {
@@ -509,6 +632,8 @@ window.SPT.Aarti = (() => {
     reload,
     renderAartiView,
     openPrayer,
+    isReadingOpen: () => Boolean(readingId),
+    closeReading: () => { readingId = null; renderAartiView(); },
     getFavorites: () => favorites
   };
 })();

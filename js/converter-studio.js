@@ -28,8 +28,10 @@ window.SPT.ConverterStudio = (() => {
     { id: 'pdfsplit', cat: 'pdf', name: 'Split & Extract PDF', desc: 'Extract page ranges or split pages into ZIP', icon: 'bi-scissors', color: 'danger' },
     { id: 'pdfrotate', cat: 'pdf', name: 'Rotate PDF', desc: 'Rotate all or selected pages 90°, 180°, 270°', icon: 'bi-arrow-clockwise', color: 'danger' },
     { id: 'pdfinfo', cat: 'pdf', name: 'PDF Text & Metadata', desc: 'Extract readable text, page count & metadata', icon: 'bi-file-text', color: 'danger' },
+    { id: 'pdf2word', cat: 'pdf', name: 'PDF to Word (.docx)', desc: 'Convert PDF pages & text into an editable Word (.docx) file', icon: 'bi-file-earmark-word-fill', color: 'primary' },
 
     { id: 'imgfmt', cat: 'image', name: 'Image Format Converter', desc: 'Batch convert JPG, PNG, WEBP via Canvas', icon: 'bi-arrow-left-right', color: 'primary' },
+    { id: 'imgbgrem', cat: 'image', name: 'Image Background Remover', desc: 'Remove photo/logo backgrounds offline with smart flood-fill & color picker', icon: 'bi-magic', color: 'primary' },
     { id: 'imgcomp', cat: 'image', name: 'Smart Image Compressor', desc: 'Compress images with quality presets & before/after size', icon: 'bi-arrows-collapse', color: 'primary' },
     { id: 'imgresize', cat: 'image', name: 'Image Resizer & Rotate', desc: 'Resize (px/%), rotate, flip & batch export ZIP', icon: 'bi-aspect-ratio', color: 'primary' },
     { id: 'imgsvg', cat: 'image', name: 'SVG / Base64 Studio', desc: 'SVG to PNG, Image ↔ Base64 Data URL', icon: 'bi-filetype-svg', color: 'primary' },
@@ -266,7 +268,9 @@ window.SPT.ConverterStudio = (() => {
       pdfsplit: mountPdfSplit,
       pdfrotate: mountPdfRotate,
       pdfinfo: mountPdfInfo,
+      pdf2word: mountPdf2Word,
       imgfmt: mountImgFmt,
+      imgbgrem: mountImgBgRemover,
       imgcomp: mountImgComp,
       imgresize: mountImgResize,
       imgsvg: mountImgSvgBase64,
@@ -1149,11 +1153,289 @@ window.SPT.ConverterStudio = (() => {
     calc();
   }
 
+  // ---------- 6B. PDF TO WORD (.DOCX) ----------
+  function mountPdf2Word(host) {
+    let extractedPages = [];
+    let fileNameBase = 'converted-document';
+    host.innerHTML = `
+      <div class="spt-card p-3">
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold mb-1">Select PDF File</label>
+            <input type="file" class="form-control form-control-sm" id="p2wFile" accept=".pdf,application/pdf">
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" id="p2wPageHeaders" checked>
+              <label class="form-check-label small" for="p2wPageHeaders">Include Page Headers</label>
+            </div>
+          </div>
+          <div class="col-6 col-md-3 text-md-end">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="p2wDownloadBtn" disabled><i class="bi bi-file-earmark-word me-1"></i>Download .docx</button>
+          </div>
+        </div>
+        <div class="small text-muted mb-2" id="p2wStatus">Upload a text-based PDF to extract paragraphs and download an editable Microsoft Word (.docx) file offline.</div>
+        <textarea class="form-control form-control-sm mb-2" id="p2wPreview" rows="10" placeholder="Extracted document text will appear here for review/editing before export..."></textarea>
+        <div class="d-flex justify-content-end">
+          <button type="button" class="btn btn-sm btn-outline-success" id="p2wOpenEditorBtn" disabled><i class="bi bi-pencil-square me-1"></i>Open in Office Word Editor</button>
+        </div>
+      </div>
+    `;
+
+    const buildHtmlFromText = () => {
+      const lines = (host.querySelector('#p2wPreview').value || '').split(/\r?\n/);
+      return lines.map((l) => {
+        const t = l.trim();
+        if (!t) return '';
+        if (/^--- Page \d+ ---$/.test(t)) return `<h3>${Utils.escapeHtml(t.replace(/---/g, '').trim())}</h3>`;
+        return `<p>${Utils.escapeHtml(t)}</p>`;
+      }).filter(Boolean).join('');
+    };
+
+    host.querySelector('#p2wFile')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      fileNameBase = f.name.replace(/\.pdf$/i, '') || 'document';
+      host.querySelector('#p2wStatus').textContent = 'Reading PDF pages...';
+      try {
+        const pdfjsLib = await StudioCore.loadPdfJs();
+        const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+        extractedPages = [];
+        const includeHdr = host.querySelector('#p2wPageHeaders').checked;
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const tc = await page.getTextContent();
+          // Group text items by vertical line Y-coordinate
+          const rowsMap = new Map();
+          for (const it of tc.items) {
+            const y = Math.round((it.transform?.[5] || 0) / 4) * 4;
+            if (!rowsMap.has(y)) rowsMap.set(y, []);
+            rowsMap.get(y).push({ x: it.transform?.[4] || 0, str: it.str });
+          }
+          const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+          const pageLines = sortedYs.map((y) => rowsMap.get(y).sort((a, b) => a.x - b.x).map((x) => x.str).join(' ').trim()).filter(Boolean);
+          extractedPages.push((includeHdr ? `--- Page ${i} ---\n` : '') + pageLines.join('\n'));
+        }
+        host.querySelector('#p2wPreview').value = extractedPages.join('\n\n');
+        host.querySelector('#p2wStatus').textContent = `Extracted ${pdf.numPages} page(s) from "${f.name}". Ready to export as .docx.`;
+        host.querySelector('#p2wDownloadBtn').disabled = false;
+        host.querySelector('#p2wOpenEditorBtn').disabled = false;
+      } catch (err) {
+        host.querySelector('#p2wStatus').textContent = `Failed to parse PDF: ${err.message}`;
+      }
+    });
+
+    host.querySelector('#p2wDownloadBtn')?.addEventListener('click', async () => {
+      const html = buildHtmlFromText();
+      if (!html) return Utils.showToast('No text to export', 'warning');
+      const blob = await StudioCore.buildDocxBlobFromHtml(html);
+      Utils.downloadFile(`${fileNameBase}.docx`, blob);
+      Utils.showToast(`Downloaded ${fileNameBase}.docx`, 'success');
+    });
+
+    host.querySelector('#p2wOpenEditorBtn')?.addEventListener('click', async () => {
+      const html = buildHtmlFromText();
+      if (!html) return;
+      const rec = {
+        id: Utils.generateId('wsf'),
+        folderId: 'root',
+        name: `${fileNameBase}.docx`,
+        type: 'docx',
+        content: html,
+        size: new Blob([html]).size,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await DB.put(DB.STORES.WORKSPACE_FILES, rec);
+      if (window.SPT.OfficeCodeStudio) {
+        await window.SPT.OfficeCodeStudio.reload();
+        await window.SPT.App.navigate('office-studio');
+      }
+      Utils.showToast(`Saved "${rec.name}" to Office & Code Studio`, 'success');
+    });
+  }
+
+  // ---------- 7B. IMAGE BACKGROUND REMOVER (OFFLINE CANVAS) ----------
+  function mountImgBgRemover(host) {
+    let loadedImg = null;
+    let pickedRgb = null; // null = auto corner detection
+    let fileBase = 'cutout';
+
+    host.innerHTML = `
+      <div class="spt-card p-3">
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold mb-1">Upload Image (JPG/PNG/WEBP)</label>
+            <input type="file" class="form-control form-control-sm" id="bgrFile" accept="image/*">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold mb-1">Tolerance: <span id="bgrTolVal">38</span></label>
+            <input type="range" class="form-range" id="bgrTol" min="5" max="120" value="38">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold mb-1">Mode</label>
+            <select class="form-select form-select-sm" id="bgrMode">
+              <option value="flood">Edge Flood-Fill</option>
+              <option value="global">All Matching Pixels</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold mb-1">New Background</label>
+            <select class="form-select form-select-sm" id="bgrFillMode">
+              <option value="transparent">Transparent</option>
+              <option value="white">Solid White</option>
+              <option value="color">Custom Color</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-2 d-flex gap-1 align-items-center">
+            <input type="color" class="form-control form-control-color d-none" id="bgrFillColor" value="#ffffff">
+            <button type="button" class="btn btn-sm btn-success w-100" id="bgrDownloadBtn" disabled><i class="bi bi-download me-1"></i>PNG</button>
+          </div>
+        </div>
+        <div class="small text-muted mb-2" id="bgrHint">Upload an image. Tap/click on the Original preview to pick a specific background color, or use automatic corner sampling.</div>
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <div class="small fw-semibold mb-1">Original (Click to pick BG color)</div>
+            <div class="border rounded-3 p-2 text-center bg-body-tertiary" style="min-height:200px;">
+              <canvas id="bgrSrcCanvas" style="max-width:100%;max-height:340px;cursor:crosshair;"></canvas>
+            </div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="small fw-semibold mb-1">Result Preview</div>
+            <div class="border rounded-3 p-2 text-center" style="min-height:200px;background:repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px;">
+              <canvas id="bgrOutCanvas" style="max-width:100%;max-height:340px;"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const srcCanvas = host.querySelector('#bgrSrcCanvas');
+    const outCanvas = host.querySelector('#bgrOutCanvas');
+
+    const processImage = () => {
+      if (!loadedImg) return;
+      const w = loadedImg.naturalWidth || loadedImg.width;
+      const h = loadedImg.naturalHeight || loadedImg.height;
+      srcCanvas.width = w; srcCanvas.height = h;
+      outCanvas.width = w; outCanvas.height = h;
+      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      const octx = outCanvas.getContext('2d', { willReadFrequently: true });
+      sctx.drawImage(loadedImg, 0, 0, w, h);
+      const imgData = sctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+
+      // Sample corner pixel if user hasn't picked a color
+      const target = pickedRgb || [d[0], d[1], d[2]];
+      const tol = Number(host.querySelector('#bgrTol').value || 38);
+      const tolSq = tol * tol * 3;
+      const softSq = (tol + 14) * (tol + 14) * 3;
+      const mode = host.querySelector('#bgrMode').value;
+
+      const distSq = (idx) => {
+        const dr = d[idx] - target[0];
+        const dg = d[idx + 1] - target[1];
+        const db = d[idx + 2] - target[2];
+        return dr * dr + dg * dg + db * db;
+      };
+
+      if (mode === 'global') {
+        for (let i = 0; i < d.length; i += 4) {
+          const ds = distSq(i);
+          if (ds <= tolSq) d[i + 3] = 0;
+          else if (ds <= softSq) d[i + 3] = Math.round(d[i + 3] * ((ds - tolSq) / (softSq - tolSq)));
+        }
+      } else {
+        // BFS flood-fill from image border edges
+        const visited = new Uint8Array(w * h);
+        const queue = new Int32Array(w * h);
+        let head = 0, tail = 0;
+        const push = (px, py) => {
+          const p = py * w + px;
+          if (!visited[p]) {
+            visited[p] = 1;
+            queue[tail++] = p;
+          }
+        };
+        for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+        for (let y = 1; y < h - 1; y++) { push(0, y); push(w - 1, y); }
+
+        while (head < tail) {
+          const p = queue[head++];
+          const i = p * 4;
+          const ds = distSq(i);
+          if (ds <= softSq) {
+            d[i + 3] = ds <= tolSq ? 0 : Math.round(d[i + 3] * ((ds - tolSq) / (softSq - tolSq)));
+            const px = p % w;
+            const py = (p / w) | 0;
+            if (px > 0) push(px - 1, py);
+            if (px < w - 1) push(px + 1, py);
+            if (py > 0) push(px, py - 1);
+            if (py < h - 1) push(px, py + 1);
+          }
+        }
+      }
+
+      const fillMode = host.querySelector('#bgrFillMode').value;
+      octx.clearRect(0, 0, w, h);
+      if (fillMode === 'white' || fillMode === 'color') {
+        const tmp = document.createElement('canvas');
+        tmp.width = w; tmp.height = h;
+        tmp.getContext('2d').putImageData(imgData, 0, 0);
+        octx.fillStyle = fillMode === 'white' ? '#ffffff' : host.querySelector('#bgrFillColor').value;
+        octx.fillRect(0, 0, w, h);
+        octx.drawImage(tmp, 0, 0);
+      } else {
+        octx.putImageData(imgData, 0, 0);
+      }
+      host.querySelector('#bgrDownloadBtn').disabled = false;
+    };
+
+    host.querySelector('#bgrFile')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      fileBase = f.name.replace(/\.[^.]+$/, '') || 'cutout';
+      pickedRgb = null;
+      const img = new Image();
+      img.onload = () => { loadedImg = img; processImage(); };
+      img.src = URL.createObjectURL(f);
+    });
+
+    srcCanvas.addEventListener('click', (e) => {
+      if (!loadedImg) return;
+      const rect = srcCanvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(srcCanvas.width - 1, Math.round((e.clientX - rect.left) * (srcCanvas.width / rect.width))));
+      const y = Math.max(0, Math.min(srcCanvas.height - 1, Math.round((e.clientY - rect.top) * (srcCanvas.height / rect.height))));
+      const px = srcCanvas.getContext('2d').getImageData(x, y, 1, 1).data;
+      pickedRgb = [px[0], px[1], px[2]];
+      host.querySelector('#bgrHint').textContent = `Picked color RGB(${px[0]}, ${px[1]}, ${px[2]}). Adjust Tolerance if needed.`;
+      processImage();
+    });
+
+    host.querySelector('#bgrTol')?.addEventListener('input', (e) => {
+      host.querySelector('#bgrTolVal').textContent = e.target.value;
+      processImage();
+    });
+    host.querySelector('#bgrMode')?.addEventListener('change', processImage);
+    host.querySelector('#bgrFillMode')?.addEventListener('change', (e) => {
+      host.querySelector('#bgrFillColor').classList.toggle('d-none', e.target.value !== 'color');
+      processImage();
+    });
+    host.querySelector('#bgrFillColor')?.addEventListener('input', processImage);
+    host.querySelector('#bgrDownloadBtn')?.addEventListener('click', () => {
+      outCanvas.toBlob((blob) => {
+        if (blob) Utils.downloadFile(`${fileBase}-no-bg.png`, blob);
+      }, 'image/png');
+    });
+  }
+
   return {
     init,
     reload,
     renderView,
     openTool,
+    isToolOpen: () => Boolean(activeToolId),
+    closeTool: () => { activeToolId = null; renderView(); },
     getToolsMeta: () => TOOLS
   };
 })();

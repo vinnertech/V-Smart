@@ -95,12 +95,75 @@ window.SPT.App = (() => {
     }
   }
 
-  async function navigate(viewId) {
+  let lastBackPressAt = 0;
+
+  function setupBackButtonHandling() {
+    if (!window.history || typeof window.history.pushState !== 'function') return;
+    const initView = window.SPT.State.currentView || 'dashboard';
+    window.history.replaceState({ sptGuard: true, view: 'dashboard' }, '', window.location.href);
+    window.history.pushState({ view: initView }, '', window.location.href);
+
+    window.addEventListener('popstate', async (ev) => {
+      // 1. Close any open modal first
+      const openModal = document.querySelector('.modal.show');
+      if (openModal && window.bootstrap) {
+        window.bootstrap.Modal.getInstance(openModal)?.hide();
+        window.history.pushState({ view: window.SPT.State.currentView }, '', window.location.href);
+        return;
+      }
+
+      const cur = window.SPT.State.currentView || 'dashboard';
+
+      // 2. Step back out of module sub-views first (Aarti reading, Converter tool)
+      if (cur === 'aarti' && window.SPT.Aarti?.isReadingOpen?.()) {
+        window.SPT.Aarti.closeReading();
+        window.history.pushState({ view: 'aarti' }, '', window.location.href);
+        return;
+      }
+      if (cur === 'converter-studio' && window.SPT.ConverterStudio?.isToolOpen?.()) {
+        window.SPT.ConverterStudio.closeTool();
+        window.history.pushState({ view: 'converter-studio' }, '', window.location.href);
+        return;
+      }
+
+      // 3. Navigate back through view history toward dashboard
+      if (cur !== 'dashboard') {
+        const target = (ev.state && ev.state.view && VIEW_TITLES[ev.state.view] && ev.state.view !== cur)
+          ? ev.state.view
+          : 'dashboard';
+        await navigate(target, { fromPopState: true });
+        if (target === 'dashboard') {
+          window.history.replaceState({ sptGuard: true, view: 'dashboard' }, '', window.location.href);
+          window.history.pushState({ view: 'dashboard' }, '', window.location.href);
+        }
+        return;
+      }
+
+      // 4. On Home Screen (dashboard): require 2nd back tap within 2.2s to exit
+      if (ev.state?.sptGuard) {
+        const now = Date.now();
+        if (now - lastBackPressAt < 2200) {
+          return; // Allow browser/PWA to exit
+        }
+        lastBackPressAt = now;
+        Utils.showToast('Press back again to exit V-SmartApp', 'info');
+        window.history.pushState({ view: 'dashboard' }, '', window.location.href);
+      }
+    });
+  }
+
+  async function navigate(viewId, opts = {}) {
+    const { fromPopState = false } = opts;
     if (!VIEW_TITLES[viewId]) viewId = 'dashboard';
+    const prevView = window.SPT.State.currentView;
 
     // Never lose unsaved note content when switching views
-    if (window.SPT.State.currentView === 'notes' && viewId !== 'notes' && window.SPT.Notes) {
+    if (prevView === 'notes' && viewId !== 'notes' && window.SPT.Notes) {
       await window.SPT.Notes.flushPendingSave();
+    }
+
+    if (!fromPopState && prevView !== viewId && window.history?.pushState) {
+      window.history.pushState({ view: viewId }, '', window.location.href);
     }
 
     window.SPT.State.currentView = viewId;
@@ -309,6 +372,7 @@ window.SPT.App = (() => {
       }
 
       handleUrlParams();
+      setupBackButtonHandling();
       window.SPT.PWA.init();
       updateStorageBadge();
       window.SPT.Backup.checkBackupReminder();

@@ -300,20 +300,55 @@ window.SPT.Dashboard = (() => {
     `;
   }
 
+  function getHomeTilesConfig() {
+    const saved = window.SPT.State?.settings?.dashboardTiles;
+    const byId = new Map(HOME_TILES.map((t) => [t.id, t]));
+    if (Array.isArray(saved) && saved.length) {
+      const merged = [];
+      const seen = new Set();
+      for (const s of saved) {
+        const base = byId.get(s.id);
+        if (base) {
+          merged.push({ ...base, visible: s.visible !== false, priority: Boolean(s.priority) });
+          seen.add(s.id);
+        }
+      }
+      for (const base of HOME_TILES) {
+        if (!seen.has(base.id)) merged.push({ ...base, visible: true, priority: false });
+      }
+      return merged;
+    }
+    return HOME_TILES.map((t) => ({ ...t, visible: true, priority: false }));
+  }
+
+  async function saveHomeTilesConfig(cfg) {
+    window.SPT.State.settings.dashboardTiles = cfg.map((t) => ({
+      id: t.id,
+      visible: t.visible !== false,
+      priority: Boolean(t.priority)
+    }));
+    await window.SPT.App.saveSettings();
+  }
+
   function renderHomeTilesGrid() {
     const q = homeSearch.toLowerCase().trim();
-    const list = HOME_TILES.filter((t) => {
-      if (homeCat !== 'all' && t.cat !== homeCat) return false;
-      if (q && !t.label.toLowerCase().includes(q) && !t.cat.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    const configured = getHomeTilesConfig();
+    const list = configured
+      .filter((t) => {
+        if (!t.visible) return false;
+        if (homeCat !== 'all' && t.cat !== homeCat) return false;
+        if (q && !t.label.toLowerCase().includes(q) && !t.cat.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0));
     if (!list.length) {
-      return '<div class="text-center text-muted small py-3">No matching modules found.</div>';
+      return '<div class="text-center text-muted small py-3">No matching or visible modules. Use Customize Home to show modules.</div>';
     }
     return `
       <div class="spt-home-grid">
         ${list.map((t) => `
-          <button type="button" class="spt-pastel-tile ${t.tone}" ${t.nav ? `data-nav="${t.nav}"` : `data-hact="${t.action}"`}>
+          <button type="button" class="spt-pastel-tile ${t.tone} position-relative" ${t.nav ? `data-nav="${t.nav}"` : `data-hact="${t.action}"`}>
+            ${t.priority ? '<span class="position-absolute top-0 end-0 m-1 text-warning" style="font-size:0.7rem;" title="Priority">★</span>' : ''}
             ${t.emoji ? `<span class="spt-tile-emoji">${t.emoji}</span>` : `<i class="bi ${t.icon}"></i>`}
             <span>${Utils.escapeHtml(t.label)}</span>
           </button>
@@ -327,6 +362,7 @@ window.SPT.Dashboard = (() => {
     if (!container) return;
 
     const widgets = getWidgetConfig();
+    const tileCfg = getHomeTilesConfig();
     const nowStr = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     container.innerHTML = `
@@ -350,16 +386,36 @@ window.SPT.Dashboard = (() => {
           <i class="bi bi-gear me-1"></i>Settings
         </button>
         <button type="button" class="btn btn-sm ${customizing ? 'btn-primary' : 'btn-outline-secondary bg-body'} rounded-pill px-3 fw-semibold flex-fill flex-sm-grow-0" id="dashCustomizeBtn">
-          <i class="bi bi-star me-1 text-primary"></i>${customizing ? 'Done Customizing' : 'Customize Widgets'}
+          <i class="bi bi-star me-1 ${customizing ? '' : 'text-primary'}"></i>${customizing ? 'Done Customizing' : 'Customize Home'}
         </button>
       </div>
 
       ${customizing ? `
         <div class="spt-card p-3 mb-3 border-primary shadow-sm">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="fw-bold mb-0"><i class="bi bi-sliders text-primary me-1"></i>Customize Widget Order &amp; Visibility</h6>
-            <button type="button" class="btn btn-sm btn-primary" id="dashCustomizeDoneBtn">Done</button>
+            <h6 class="fw-bold mb-0"><i class="bi bi-sliders text-primary me-1"></i>Customize Home Screen (Priority, Order &amp; Visibility)</h6>
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="dashCustomizeResetBtn">Reset</button>
+              <button type="button" class="btn btn-sm btn-primary" id="dashCustomizeDoneBtn">Done</button>
+            </div>
           </div>
+          <div class="small fw-bold text-muted text-uppercase mb-2">Quick Action Shortcuts</div>
+          <div class="d-flex flex-column gap-1 mb-3" style="max-height: 260px; overflow-y: auto;">
+            ${tileCfg.map((t, idx) => `
+              <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border bg-body-tertiary">
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input dash-t-vis" type="checkbox" data-idx="${idx}" ${t.visible ? 'checked' : ''}>
+                  <label class="form-check-label fw-semibold small">${Utils.escapeHtml(t.label)}</label>
+                </div>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn ${t.priority ? 'btn-warning text-dark' : 'btn-outline-secondary'} dash-t-pri" data-idx="${idx}" title="Pin Priority">★</button>
+                  <button type="button" class="btn btn-outline-secondary dash-t-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
+                  <button type="button" class="btn btn-outline-secondary dash-t-down" data-idx="${idx}" ${idx === tileCfg.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="small fw-bold text-muted text-uppercase mb-2">Dashboard Widgets</div>
           <div class="d-flex flex-column gap-2">
             ${widgets.map((w, idx) => `
               <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border bg-body-tertiary">
@@ -496,6 +552,49 @@ window.SPT.Dashboard = (() => {
       const tpl = window.SPT.Email.getTemplates().find((t) => t.id === tplId);
       if (!tpl) return Utils.showToast('Select an email template', 'warning');
       await window.SPT.Email.openComposeForRecipient({ email, valid: true, status: 'pending' }, tpl);
+    });
+
+    // Home tile customization
+    container.querySelector('#dashCustomizeResetBtn')?.addEventListener('click', async () => {
+      window.SPT.State.settings.dashboardTiles = null;
+      window.SPT.State.settings.dashboardWidgets = null;
+      await window.SPT.App.saveSettings();
+      Utils.showToast('Home screen reset to default', 'info');
+      renderDashboardView();
+    });
+    container.querySelectorAll('.dash-t-vis').forEach((cb) => {
+      cb.addEventListener('change', async () => {
+        const idx = parseInt(cb.getAttribute('data-idx'), 10);
+        tileCfg[idx].visible = cb.checked;
+        await saveHomeTilesConfig(tileCfg);
+        renderDashboardView();
+      });
+    });
+    container.querySelectorAll('.dash-t-pri').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const idx = parseInt(b.getAttribute('data-idx'), 10);
+        tileCfg[idx].priority = !tileCfg[idx].priority;
+        await saveHomeTilesConfig(tileCfg);
+        renderDashboardView();
+      });
+    });
+    container.querySelectorAll('.dash-t-up').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const idx = parseInt(b.getAttribute('data-idx'), 10);
+        if (idx <= 0) return;
+        [tileCfg[idx - 1], tileCfg[idx]] = [tileCfg[idx], tileCfg[idx - 1]];
+        await saveHomeTilesConfig(tileCfg);
+        renderDashboardView();
+      });
+    });
+    container.querySelectorAll('.dash-t-down').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const idx = parseInt(b.getAttribute('data-idx'), 10);
+        if (idx >= tileCfg.length - 1) return;
+        [tileCfg[idx + 1], tileCfg[idx]] = [tileCfg[idx], tileCfg[idx + 1]];
+        await saveHomeTilesConfig(tileCfg);
+        renderDashboardView();
+      });
     });
 
     // Widget customization
